@@ -16,11 +16,12 @@ Real stories from my own career, built for principal/staff loops at FAANG and An
 |---|---|---|---|
 | 01 | [Observability migration: CloudWatch → OpenTelemetry](01-otel-observability-migration.md) | Draft, needs `[CONFIRM]` | Influence without authority, org leverage, cost |
 | 02 | [Durable maker-checker workflow on Temporal](02-temporal-maker-checker.md) | Draft, needs `[CONFIRM]` | Technical bet, simplification, compliance |
-| 03 | `[needed]` A failure or a decision you reversed | Not started | Failure, ownership, learning |
+| 03 | [Global metrics platform on Thanos: vision and phased rollout](03-thanos-metrics-platform-vision.md) | Draft, needs `[CONFIRM]` | Technical vision, ambiguity, phased delivery |
+| 03b | `[needed]` A failure or a decision you reversed | Not started | Failure, ownership, learning |
 | 04 | `[needed]` A conflict with a peer, PM or leader | Not started | Disagree and commit, conflict |
 | 05 | `[needed]` Someone you grew (mentoring, a promotion, a hard feedback conversation) | Not started | Developing others |
 | 06 | `[needed]` A production incident you led | Not started | Ownership under pressure, bias for action |
-| 07 | `[needed]` An ambiguous problem with no owner | Not started | Ambiguity, technical vision |
+| 07 | `[optional]` A second ambiguity story (03 covers this theme) | Not started | Ambiguity |
 | 08 | `[needed]` Saying no / stopping a project | Not started | Judgment, prioritization |
 | 09 | `[optional]` Raising the hiring or quality bar | Not started | Insist on high standards |
 | 10 | `[optional]` A time you put safety or correctness above speed | Not started | Anthropic values, integrity |
@@ -31,24 +32,24 @@ Real stories from my own career, built for principal/staff loops at FAANG and An
 
 ✅ covered by a drafted story · ◐ partially · ✗ gap
 
-| Theme | What it maps to | 01 OTel | 02 Temporal | Gap? |
-|---|---|---|---|---|
-| Influence without authority | Meta, Google leadership; Amazon *Earn Trust* | ✅ | ◐ | |
-| Technical judgment / big bet | All; Amazon *Are Right, A Lot* | ✅ | ✅ | |
-| Cost / doing more with less | Amazon *Frugality* | ✅ | | |
-| Dive deep | Amazon *Dive Deep*; Anthropic project deep dive | ✅ | ✅ | |
-| Long-term thinking | Amazon *Think Big*; Google strategy | ✅ | ◐ | |
-| Simplification | Amazon *Invent and Simplify* | ◐ | ✅ | |
-| Quality / standards | Amazon *Insist on the Highest Standards* | ◐ | ✅ | |
-| **Failure / mistake** | All loops; Anthropic honesty | ◐ reflection only | ◐ reflection only | **✗ need story 03** |
-| **Conflict / disagree and commit** | Amazon *Have Backbone*; Meta | | ◐ only if true | **✗ need story 04** |
-| **Developing others** | Amazon *Hire and Develop*; Google leadership | | | **✗ need story 05** |
-| **Pressure / incident** | Amazon *Bias for Action*, *Ownership* | | | **✗ need story 06** |
-| **Ambiguity** | Google, Meta staff+ signal | ◐ | | **✗ need story 07** |
-| Customer focus | Amazon *Customer Obsession* | | ◐ (business users) | ◐ |
-| Why this company / mission | Anthropic; all | | | separate note (plan step 3) |
+| Theme | What it maps to | 01 OTel | 02 Temporal | 03 Thanos | Gap? |
+|---|---|---|---|---|---|
+| Influence without authority | Meta, Google leadership; Amazon *Earn Trust* | ✅ | ◐ | ✅ | |
+| Technical judgment / big bet | All; Amazon *Are Right, A Lot* | ✅ | ✅ | ✅ | |
+| Cost / doing more with less | Amazon *Frugality* | ✅ | | ◐ | |
+| Dive deep | Amazon *Dive Deep*; Anthropic project deep dive | ✅ | ✅ | ✅ | |
+| Long-term thinking | Amazon *Think Big*; Google strategy | ✅ | ◐ | ✅ | |
+| Simplification | Amazon *Invent and Simplify* | ◐ | ✅ | | |
+| Quality / standards | Amazon *Insist on the Highest Standards* | ◐ | ✅ | ◐ | |
+| **Failure / mistake** | All loops; Anthropic honesty | ◐ reflection only | ◐ reflection only | ◐ reflection only | **✗ need story 03b** |
+| **Conflict / disagree and commit** | Amazon *Have Backbone*; Meta | | ◐ only if true | | **✗ need story 04** |
+| **Developing others** | Amazon *Hire and Develop*; Google leadership | | | | **✗ need story 05** |
+| **Pressure / incident** | Amazon *Bias for Action*, *Ownership* | | | | **✗ need story 06** |
+| **Ambiguity** | Google, Meta staff+ signal | ◐ | | ✅ | covered by 03 |
+| Customer focus | Amazon *Customer Obsession* | | ◐ (business users) | ◐ (internal teams) | ◐ |
+| Why this company / mission | Anthropic; all | | | | separate note (plan step 3) |
 
-**Reading the matrix:** the two Body_Of_Work projects are strong *technical* stories. They are thin on the *people* themes (conflict, failure, developing others, incidents) that decide behavioral rounds. Stories 03–07 are the priority.
+**Reading the matrix:** the three Body_Of_Work projects are strong *technical* and *vision* stories. They are thin on the *people* themes (conflict, failure, developing others, incidents) that decide behavioral rounds. The failure, conflict, growth and incident stories are the priority.
 
 ---
 
