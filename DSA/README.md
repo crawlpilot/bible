@@ -86,6 +86,12 @@ When two patterns feel similar, use this table to decide:
 
 ---
 
+## Practical Coding Drills
+
+For "build a component, then extend it" rounds (Anthropic, Stripe, Uber), see [`practical-coding/`](practical-coding/): six multi-level problems in Python with tested reference solutions.
+
+---
+
 ## Master Pattern Index
 
 | # | Pattern | Folder | Core Signal | Blind 75 / NeetCode |

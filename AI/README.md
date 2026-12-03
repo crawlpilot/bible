@@ -12,6 +12,7 @@ AI and ML system design is now a first-class topic at FAANG principal engineer i
 | `prompt-engineering/` | Prompting patterns for production systems |
 | `agent-workflows/` | Agent design patterns, agentic loops, token management, determinism, practical web agent |
 | `llm-engineering/` | Transformer internals, fine-tuning (LoRA/QLoRA), pre-training from scratch, inference (vLLM), production deployment |
+| `anthropic-track/` | **Anthropic interview track**: round-by-round map, why-Anthropic and RSP prep, links to coding drills and AI-infra HLDs |
 | `resources/` | **Curated links**: foundational papers, courses, frameworks, standards, benchmarks, blogs — [important-links.md](resources/important-links.md) |
 
 ## Priority HLD Topics in AI (Agent Workflows)

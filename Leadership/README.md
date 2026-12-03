@@ -7,6 +7,7 @@ Engineering leadership content calibrated to principal engineer scope. Every sto
 | Folder | Contents |
 |--------|----------|
 | `sstar-examples/` | SSTAR behavioral stories (Situation→Strategy→Task→Action→Result) |
+| `my-stories/` | **My own** SSTAR story bank with deep-dive scripts and a theme coverage matrix (real stories, not templates) |
 | `manager-frameworks/` | Coaching, performance management, feedback models (SBI, radical candor) |
 | `team-building/` | Hiring bar-raising, onboarding, psychological safety, culture |
 | `principal-engineer-skills/` | Technical vision, RFC writing, driving org-wide decisions, eng/product boundaries |
