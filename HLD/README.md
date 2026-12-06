@@ -11,6 +11,13 @@ This section is a practice surface, not a catalog. Pick a design, close the file
 | Design | Scale / focus | What it exercises |
 |---|---|---|
 | [Movie booking platform](designs/booking-system/README.md) | 75M MAU, 50K concurrent, zero double-booking | Seat locking, Redis + DB atomicity, Saga, caching, search |
+| [URL shortener](designs/url-shortener.md) | 100M links/day, 10B redirects/day | Code allocation, 301 vs 302, cache hierarchy, hot keys, abuse |
+| [News feed](designs/news-feed.md) | 300M DAU, 3B requests/day | Hybrid fanout, two-stage ranking, deletion, cursor stability |
+| [Chat / messaging](designs/chat-system.md) | 100M DAU, 20B messages/day | Per-conversation ordering, delivery, multi-device sync, presence |
+| [Ride matching](designs/ride-matching.md) | 20M rides/day, 1M drivers | H3 geo index, assignment invariant, ETA scoring, surge |
+| [Notification platform](designs/notification-platform.md) | 1B notifications/day | Policy precedence, dedup, priority isolation, provider failover |
+| [Video streaming](designs/video-streaming.md) | 10M hours/day, 1.2M concurrent | Transcode pipeline, CDN/ABR, DRM, storage tiering, cost |
+| [Rate limiter](designs/rate-limiter.md) | 1M decisions/s | Token bucket, local/global hybrid, overshoot, failure policy |
 | [Digital bank KYC](designs/digital-bank-kyc/README.md) | Regulated onboarding, multi-step workflow | Workflow engine, compliance, fraud, DR |
 | [Collaborative document editing](designs/collaborative-document-editing.md) | Real-time multi-user editing | CRDTs, presence, conflict resolution, persistence |
 | [IAM service](designs/iam-service.md) | Central authorization at scale | Policy model, token lifecycle, consistency, revocation |
@@ -83,15 +90,14 @@ trade-offs/<option-a>-vs-<option-b>.md
 
 ## Gap List
 
-The classic interview set is thinner than the depth of the existing designs. Highest-value additions:
+The Phase 1 classic set is complete. Highest-value additions now:
 
-- URL shortener (capacity, ID generation, caching, analytics)
-- News feed / timeline (fanout, ranking, caching)
-- Chat / messaging (ordering, presence, delivery semantics, E2E encryption)
-- Ride matching (geospatial, dispatch, pricing, supply/demand)
-- Video streaming (transcoding, CDN, adaptive bitrate, DRM)
-- Notification platform (fanout, preferences, deduplication, rate limits)
-- Rate limiter as a full HLD (the LLD exists in `LLD/system-components/rate-limiters.md`)
+- Search / typeahead (trie, inverted index, ranking, sharding)
+- Payment ledger (double-entry, idempotency, exactly-once money movement)
+- Web crawler (politeness, dedup, frontier scheduling, refresh)
+- Distributed cache (consistent hashing, eviction, stampede, coherence)
+- File sync (chunking, delta sync, conflict resolution)
+- Metrics / monitoring platform (time-series ingestion, downsampling, alerting)
 - More post-mortem-style case studies with the actual failure timeline
 
 ## Template

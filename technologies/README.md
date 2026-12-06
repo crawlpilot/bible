@@ -46,18 +46,18 @@ This folder is the **principal engineer's technology decision guide**. Each sub-
 | **[Vector DB (Milvus)](vector-db/README.md)** | ✗ | ★★ (streaming insert) | ★ (ANN + metadata filter) | ★ (eventual AP) | ★★ | ★★★ | ★ | Low–Med |
 | **[Cassandra](cassandra/README.md)** | ★★★ | ★★★ | ★ | ★ (tunable) | ★★★ | ✗ | ★★ | Low |
 | **[ClickHouse](clickhouse/README.md)** | ★★★ | ★★★ | ★★★ (OLAP) | ★ (eventual repl) | ★★ | ✗ | ★★ | Low |
-| DynamoDB *(stub)* | ★★ | ★★★ | ★★ | ★★ | ★★★ | ✗ | ★★★ | High (managed) |
-| PostgreSQL *(stub)* | ★ | ★★ | ★★★ | ★★★ | ★ | ★★ (pgvector, < 10M) | ★★★ | Low |
+| **[DynamoDB](dynamodb/README.md)** | ★★ | ★★★ | ★★ | ★★ | ★★★ | ✗ | ★★★ | High (managed) |
+| **[PostgreSQL](postgresql/README.md)** | ★ | ★★ | ★★★ | ★★★ | ★ | ★★ (pgvector, < 10M) | ★★★ | Low |
 | **[MongoDB](mongodb/README.md)** | ★★ | ★★ | ★★★ | ★★ (w:majority) | ★★ (zone sharding) | ✗ | ★★ | Low–Med |
 | HBase *(stub)* | ★★★ | ★★★ | ★ | ★★ | ★ | ✗ | ★ | Med |
-| Redis *(stub)* | ★ | ★★★ | ★ | ★★ | ★★ | ★ (VSS, < 100M) | ★★★ | Low |
+| **[Redis](redis/README.md)** | ★ | ★★★ | ★ | ★★ | ★★ | ★ (VSS, < 100M) | ★★★ | Low |
 | **[Kafka](kafka/README.md)** | ★★★ | ★★★ | ✗ (log only) | ★★ | ★★ | ✗ | ★★ | Low |
 | **[RabbitMQ](rabbitmq/README.md)** | ✗ | ★★ (< 50K/sec persistent) | ★★ (rich routing) | ★★ (quorum=CP; classic=AP) | ★ (federation only) | ✗ | ★★★ | Low |
 | **[Elasticsearch](elasticsearch/README.md)** | ★★ | ★★ | ★★★ (search) | ★ | ★★ | ★★ (hybrid BM25+dense) | ★★ | Med |
 | ScyllaDB *(stub)* | ★★★ | ★★★ | ★ | ★ (tunable) | ★★★ | ✗ | ★★ | Low |
 | Spanner *(stub)* | ★ | ★★ | ★★★ | ★★★ | ★★★ | ✗ | ★★★ | Very High |
 
-**Highest-value stubs to fill next:** PostgreSQL, Redis, and DynamoDB. They appear in more system-design interviews than any other technology on this list, and each has a different story: PostgreSQL for ACID + extensions, Redis for in-memory data structures and caching semantics, DynamoDB for managed partitioned scale. See [IMPROVEMENT_PLAN.md](../IMPROVEMENT_PLAN.md).
+**Priority stubs are complete.** PostgreSQL, Redis, and DynamoDB now have full six-file deep dives. The remaining lower-frequency technologies — HBase, ScyllaDB, and Spanner — can be added as interview needs arise. See [IMPROVEMENT_PLAN.md](../IMPROVEMENT_PLAN.md).
 
 ---
 
@@ -114,14 +114,14 @@ Need to store data?
 | [Apache Cassandra](cassandra/README.md) | ✅ Complete | 6 | Wide-column, high-write, multi-region |
 | [ClickHouse](clickhouse/README.md) | ✅ Complete | 6 | Columnar OLAP, real-time analytics, sub-second queries |
 | [Docker / Containers](docker/README.md) | ✅ Complete | 6 | Container runtime, packaging, CI/CD, microservices deployment |
-| DynamoDB | 🔲 Stub | — | Managed NoSQL, serverless scale |
-| PostgreSQL | 🔲 Stub | — | Relational, ACID, complex queries |
+| [DynamoDB](dynamodb/README.md) | ✅ Complete | 6 | Managed NoSQL, partition design, adaptive capacity, global tables |
+| [PostgreSQL](postgresql/README.md) | ✅ Complete | 6 | Relational, ACID, MVCC, extensions, complex queries |
 | [Kubernetes](kubernetes/README.md) | ✅ Complete | 6 | Container orchestration, microservices platform, GitOps |
 | [Apache Kafka](kafka/README.md) | ✅ Complete | 6 | Distributed event streaming, durable log, CDC |
 | [Apache Flink](flink/README.md) | ✅ Complete | 6 | Stateful stream processing, event-time, exactly-once |
 | [Kafka Streams](kafka-streams/README.md) | ✅ Complete | 6 | Embedded stream processing library, KTable, microservices |
 | **[RabbitMQ](rabbitmq/README.md)** | ✅ Complete | 6 | Message broker, task queues, pub/sub, microservice choreography |
-| Redis | 🔲 Stub | — | In-memory cache, pub/sub |
+| [Redis](redis/README.md) | ✅ Complete | 6 | In-memory data structures, caching, rate limits, streams, cluster |
 | **[Elasticsearch](elasticsearch/README.md)** | ✅ Complete | 6 | Full-text search, log analytics, hybrid BM25+dense vector |
 | ScyllaDB | 🔲 Stub | — | Cassandra-compatible, lower latency |
 | Google Spanner | 🔲 Stub | — | Globally distributed SQL |

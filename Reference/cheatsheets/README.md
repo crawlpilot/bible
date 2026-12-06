@@ -9,11 +9,12 @@ Command-line and tool references. Optimized for fast lookup, not reading top-to-
 | Tool | Index | Status |
 |------|-------|--------|
 | [Redis](redis/README.md) | Data types, CLI, patterns, Lua scripting | Complete |
+| [Kafka](kafka/README.md) | Topics, partitions, consumer groups, operations, exactly-once | Complete |
+| [SQL](sql/README.md) | Queries, joins, window functions, EXPLAIN, indexes, transactions | Complete |
+| [Kubernetes](kubernetes/README.md) | kubectl, workloads, networking, debugging, operations | Complete |
+| [HTTP](http/README.md) | Methods, status codes, caching, auth, performance | Complete |
 | Git | Branching, rebase, worktrees, bisect | Planned |
 | Docker / Compose | Build, run, networking, volumes | Planned |
-| kubectl | Pods, deployments, services, debugging | Planned |
-| PostgreSQL | psql CLI, EXPLAIN, indexes, partitioning | Planned |
-| Kafka | kafka-topics, kafka-console, consumer groups | Planned |
 
 ---
 

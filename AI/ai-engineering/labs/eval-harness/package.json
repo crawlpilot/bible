@@ -1,0 +1,15 @@
+{
+  "name": "eval-harness-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A dependency-free, runnable eval harness: golden set, deterministic graders, safety gate, and report.",
+  "scripts": {
+    "test": "node --test",
+    "eval": "node src/harness.mjs",
+    "gate": "node src/gate.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

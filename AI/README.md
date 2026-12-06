@@ -13,8 +13,8 @@ The first is where most product teams live. The second is where infrastructure a
 
 | Folder | Contents | Depth |
 |---|---|---|
-| **[ai-engineering](ai-engineering/README.md)** | **New discipline layer**: AI engineering stack, eval-driven development, observability, guardrails/security, context & memory, model routing & economics, structured outputs, gateway, AI-assisted SDLC | ★★★★☆ |
-| [agent-workflows](agent-workflows/README.md) | Agent design patterns, agentic loops, token management, determinism, practical web agent | ★★★★★ |
+| **[ai-engineering](ai-engineering/README.md)** | **New discipline layer**: AI engineering stack, eval-driven development (with a runnable eval harness), observability, guardrails/security, context & memory, model routing & economics, structured outputs, gateway, AI-assisted SDLC | ★★★★★ |
+| [agent-workflows](agent-workflows/README.md) | Agent design patterns, agentic loops, token management, determinism, practical web agent, MCP permissions, agent memory | ★★★★★ |
 | [prompt-engineering](prompt-engineering/README.md) | Core prompting, Claude best practices, advanced agentic patterns, production prompting, context engineering | ★★★★★ |
 | [llm-engineering](llm-engineering/README.md) | Transformer internals, fine-tuning (LoRA/QLoRA), pre-training, inference (vLLM), production deployment | ★★★★☆ |
 | [llm-applications](llm-applications/README.md) | Embedding strategies, vector retrieval patterns | ★★★★☆ |
@@ -35,13 +35,13 @@ Depth: ★★★★★ deep and defensible · ★★★☆☆ usable with gaps �
 Build features on top of models.
 
 1. [AI engineering stack](ai-engineering/01-ai-engineering-stack.md)
-2. [Eval-driven development](ai-engineering/02-eval-driven-development.md)
+2. [Eval-driven development](ai-engineering/02-eval-driven-development.md) + the [runnable eval harness](ai-engineering/labs/eval-harness/README.md)
 3. [LLM observability](ai-engineering/03-llm-observability-and-tracing.md)
 4. [Guardrails and security](ai-engineering/04-guardrails-and-ai-security.md)
 5. [Context and memory](ai-engineering/05-context-and-memory-architecture.md)
 6. [Structured outputs and tools](ai-engineering/07-structured-outputs-and-tool-contracts.md)
 7. [RAG HLD](ai-architecture/rag-system-hld.md)
-8. [Prompt engineering](prompt-engineering/README.md) and [agent workflows](agent-workflows/README.md)
+8. [Prompt engineering](prompt-engineering/README.md), [agent workflows](agent-workflows/README.md), and the [MCP](agent-workflows/06-mcp-tool-ecosystem.md) / [memory](agent-workflows/07-agent-memory-architecture.md) deep dives
 
 ### AI Infrastructure Engineer
 
@@ -86,6 +86,8 @@ Work close to the model.
 | "Design an LLM serving platform" | [LLM serving HLD](../HLD/designs/llm-serving-system-chatgpt.md), [inference](llm-engineering/04-inference-patterns.md) |
 | "How do you evaluate an LLM feature?" | [Eval-driven development](ai-engineering/02-eval-driven-development.md), [eval platform HLD](../HLD/designs/llm-evaluation-platform.md) |
 | "How do you make an agent reliable?" | [Agent workflows](agent-workflows/README.md), [guardrails](ai-engineering/04-guardrails-and-ai-security.md) |
+| "How do you secure MCP tools?" | [MCP tool ecosystem](agent-workflows/06-mcp-tool-ecosystem.md), [guardrails](ai-engineering/04-guardrails-and-ai-security.md) |
+| "How do you give an agent memory?" | [Agent memory architecture](agent-workflows/07-agent-memory-architecture.md), [context and memory](ai-engineering/05-context-and-memory-architecture.md) |
 | "How do you cut inference cost?" | [Model routing and economics](ai-engineering/06-model-selection-routing-and-economics.md) |
 | "How do you secure an agent against prompt injection?" | [Guardrails and security](ai-engineering/04-guardrails-and-ai-security.md) |
 | "How do you build an AI gateway?" | [Gateway](ai-engineering/08-ai-gateway-and-platform.md) |
@@ -121,11 +123,9 @@ Work close to the model.
 
 Tracked in [IMPROVEMENT_PLAN.md](../IMPROVEMENT_PLAN.md):
 
-- Worked eval harness with runnable code
 - GPU fleet scheduling HLD (multi-model, multi-tenant, preemption)
 - Safety classifier serving in the streaming path
 - Training data pipeline with contamination controls
-- MCP tool ecosystem and permissions deep dive
 - AI-native architecture patterns (human-in-the-loop, event-driven AI)
 - Production case studies (AI incident post-mortems)
 

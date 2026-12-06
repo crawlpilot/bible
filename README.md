@@ -2,7 +2,9 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~176,000 lines across 685 documents.** Built for depth, not coverage theatre.
+**~189,000 lines across 735 documents.** Built for depth, not coverage theatre.
+
+[![Docs health](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml/badge.svg)](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml)
 
 ---
 
@@ -24,10 +26,10 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 
 | Section | What it covers | Files | Depth |
 |---|---|---:|---|
-| **[AI](AI/README.md)** | AI engineering, LLM systems, agents, prompting, fine-tuning, inference, evals, guardrails | 45 | ★★★★☆ |
-| **[HLD](HLD/README.md)** | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns | 54 | ★★★★☆ |
+| **[AI](AI/README.md)** | AI engineering, LLM systems, agents, prompting, fine-tuning, inference, evals, guardrails | 48 | ★★★★★ |
+| **[HLD](HLD/README.md)** | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns | 61 | ★★★★★ |
 | **[LLD](LLD/README.md)** | OOP/SOLID, 40+ design patterns, OOD problems, DDD, system components | 105 | ★★★★★ |
-| **[technologies](technologies/README.md)** | Per-technology deep dives: architecture, internals, tuning, production, papers | 82 | ★★★★★ |
+| **[technologies](technologies/README.md)** | Per-technology deep dives: architecture, internals, tuning, production, papers | 100 | ★★★★★ |
 | **[Architecture](Architecture/README.md)** | ADRs, RFCs, distributed systems, DDD, microservices, DB design | 42 | ★★★★☆ |
 | **[Development](Development/README.md)** | CI/CD, code review, testing, observability, incidents, engineering standards | 103 | ★★★★☆ |
 | **[Security](Security/README.md)** | AuthN/AuthZ, cryptography, zero trust, threat modeling, pentesting | 18 | ★★★☆☆ |
@@ -37,7 +39,7 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 | **[Books](Books/README.md)** | Chapter-level summaries with actionable takeaways | 30 | ★★★★☆ |
 | **[CloudArchitecture](CloudArchitecture/README.md)** | AWS/Azure services, cloud patterns, multi-cloud | 45 | ★★★★☆ |
 | **[languages](languages/README.md)** | Java, Kotlin, Python internals and idioms | 21 | ★★★★☆ |
-| **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets | 12 | ★★☆☆☆ |
+| **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets: Redis, Kafka, SQL, Kubernetes, HTTP | 33 | ★★★★★ |
 | **[research_papers](research_papers/README.md)** | Foundational paper summaries | 3 | ★★☆☆☆ |
 | **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs: Thanos, OTel migration, maker-checker | 4 | ★★★★☆ |
 
@@ -127,10 +129,10 @@ If a document does not meet the bar, it is marked as a stub in its section READM
 
 | Area | State | Next action |
 |---|---|---|
-| AI engineering discipline layer | ✅ Added in this pass | Keep evals/observability examples current |
+| AI engineering discipline layer | ✅ Added (10 docs + runnable eval harness) | Keep evals/observability examples current |
 | AI/LLM HLDs | ✅ Strong (serving, agent platform, eval platform, RAG) | Add GPU fleet scheduling + safety classifier serving |
-| Technologies | ✅ Strong (12 deep dives) | Add PostgreSQL, Redis, DynamoDB (highest interview frequency) |
-| Classic HLD designs | ⚠️ Thin (booking, KYC, docs, IAM, ad aggregator) | Add URL shortener, news feed, chat, ride matching, video streaming |
+| Technologies | ✅ Strong (15 deep dives; priority stubs complete) | Add HBase, ScyllaDB, Spanner as needed |
+| Classic HLD designs | ✅ Strong (7 added: URL shortener, feed, chat, ride matching, notifications, video, rate limiter) | Add search/typeahead and payment ledger |
 | Distributed systems | ✅ Deep content, ✅ index added | Add worked failure scenarios |
 | Development best practices | ✅ Strengthened (testing, AI code review) | Add API versioning and performance engineering |
 | DSA | ✅ Strong playbooks | Expand practical coding drill set |

@@ -58,6 +58,8 @@ flowchart LR
 
 **Fast path for an AI infra interview:** 01 → 02 → 03 → 04 → 08, then the three HLDs: [LLM serving](../../HLD/designs/llm-serving-system-chatgpt.md), [agent execution platform](../../HLD/designs/agent-execution-platform.md), [eval platform](../../HLD/designs/llm-evaluation-platform.md).
 
+**Runnable lab:** [Eval Harness Lab](labs/eval-harness/README.md) — a dependency-free Node harness with a 12-case golden set, deterministic graders, a safety gate, a Wilson confidence interval, and a JSON report. Run `npm test`, `npm run eval`, and `npm run gate`; use it as the concrete reference for 02.
+
 **Fast path for an applied AI product interview:** 01 → 02 → 05 → 06 → 07, then [RAG HLD](../ai-architecture/rag-system-hld.md).
 
 ---

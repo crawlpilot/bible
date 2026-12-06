@@ -106,6 +106,8 @@ A **simple LLM call** answers a question. A **chain** pipes outputs through fixe
 | [03-determinism-and-reliability.md](03-determinism-and-reliability.md) | Non-determinism sources, guardrails, evaluation, failure recovery, testing |
 | [04-trade-offs-and-design-choices.md](04-trade-offs-and-design-choices.md) | Single vs multi-agent, state management, sync vs async, framework comparison |
 | [05-practical-web-automation-agent.md](05-practical-web-automation-agent.md) | End-to-end Firecrawl-style web agent: tools, prompts, loop code, production ops |
+| [06-mcp-tool-ecosystem.md](06-mcp-tool-ecosystem.md) | MCP architecture, primitives, transports, OAuth, tool design, permissions, threat model, gateway, multi-server ops |
+| [07-agent-memory-architecture.md](07-agent-memory-architecture.md) | Working/episodic/semantic/procedural memory, schema, write/read paths, consolidation, privacy, poisoning, evals |
 
 ---
 

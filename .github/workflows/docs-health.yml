@@ -1,0 +1,31 @@
+name: Docs health
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    name: Links, indexes, and eval gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Repository health check
+        run: node scripts/repo-health.mjs --strict
+
+      - name: Eval harness tests
+        working-directory: AI/ai-engineering/labs/eval-harness
+        run: node --test
+
+      - name: Eval release gate
+        working-directory: AI/ai-engineering/labs/eval-harness
+        run: node src/gate.mjs
