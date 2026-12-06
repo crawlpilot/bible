@@ -230,7 +230,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 |---|---|
 | Reference cheatsheets | ✅ Complete: Kafka, SQL, Kubernetes, HTTP (+ Redis) |
 | Distributed-systems failure scenarios | ✅ Complete: [five worked scenarios](Architecture/distributed-systems/failure-scenarios.md) with timeline, detection, blast radius, mitigation, recovery, trade-off |
-| Learning experience redesign | ✅ Pilots complete: [URL shortener](HLD/designs/url-shortener.md) and [ad click aggregator](HLD/designs/ad-click-aggregator.md) use the three-speed format; rules in [AGENTS.md](AGENTS.md); rollout in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
+| Learning experience redesign | ✅ Pilots complete: [URL shortener](HLD/designs/url-shortener.md), [news feed](HLD/designs/news-feed.md), [chat system](HLD/designs/chat-system.md), and [ad click aggregator](HLD/designs/ad-click-aggregator.md) use the three-speed format; rules in [AGENTS.md](AGENTS.md); rollout in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
 | DSA practical drills 7–10 | File system, log aggregator, token-budget batcher, consistent-hash ring; tested |
 | Book summaries | Clean Architecture, Accelerate, Database Internals, Understanding Distributed Systems, An Elegant Puzzle |
 | Grokking OOD summary | Chapter-level, with LLD connections |
@@ -245,8 +245,8 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 |---|---|
 | Define the page architecture, visual grammar, and voice | ✅ [AGENTS.md](AGENTS.md) |
 | Write the rollout plan, metrics, and anti-patterns | ✅ [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
-| Pilot on two flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
-| Convert the next nine flagship HLDs | 🔲 |
+| Pilot on four flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [News feed](HLD/designs/news-feed.md) + [Chat system](HLD/designs/chat-system.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
+| Convert the next seven flagship HLDs | 🔲 |
 | Convert section hubs to learning paths | 🔲 |
 | Convert technology deep dives (Kafka, ClickHouse, Redis first) | 🔲 |
 | Add a structural learning-format check to CI | 🔲 |

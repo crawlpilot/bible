@@ -2,7 +2,7 @@
 
 > The repository has depth. This is the layer that makes the depth learnable.
 
-**Status:** Pilots complete on [URL Shortener](HLD/designs/url-shortener.md) and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.<br>
+**Status:** Pilots complete on [URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.<br>
 **Canonical rules for writers:** [AGENTS.md](AGENTS.md)<br>
 **Quality bar:** [CONTRIBUTING.md](CONTRIBUTING.md)
 
@@ -167,21 +167,19 @@ Consistency is what makes a long page feel short. Every element has one job.
 
 ### Phase A — Pilot (complete)
 
-[URL Shortener](HLD/designs/url-shortener.md) and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) are the reference implementations. Each demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
+[URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) are the reference implementations. Each demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
 
-### Phase B — Ten flagship HLDs (next)
+### Phase B — Flagship HLDs (next)
 
-Convert the next nine flagship HLDs:
+Convert the next seven flagship HLDs:
 
-1. News feed
-2. Chat / messaging
-3. Ride matching
-4. Rate limiter
-5. Video streaming
-6. Notification platform
-7. LLM serving
-8. RAG system
-9. Booking system
+1. Ride matching
+2. Rate limiter
+3. Video streaming
+4. Notification platform
+5. LLM serving
+6. RAG system
+7. Booking system
 
 Each conversion is a **restructure**, not a rewrite of the facts. The deep content stays; the entry ramp and recall loop are added.
 

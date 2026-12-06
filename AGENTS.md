@@ -550,4 +550,4 @@ A flagship page is done when:
 
 ---
 
-**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md) and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)
+**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md), [HLD/designs/news-feed.md](HLD/designs/news-feed.md), [HLD/designs/chat-system.md](HLD/designs/chat-system.md), and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)
