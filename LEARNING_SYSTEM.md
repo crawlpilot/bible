@@ -2,8 +2,8 @@
 
 > The repository has depth. This is the layer that makes the depth learnable.
 
-**Status:** Pilot complete on [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.
-**Canonical rules for writers:** [AGENTS.md](AGENTS.md)
+**Status:** Pilots complete on [URL Shortener](HLD/designs/url-shortener.md) and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.<br>
+**Canonical rules for writers:** [AGENTS.md](AGENTS.md)<br>
 **Quality bar:** [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
@@ -167,22 +167,21 @@ Consistency is what makes a long page feel short. Every element has one job.
 
 ### Phase A — Pilot (complete)
 
-[Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) is the reference implementation. It demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
+[URL Shortener](HLD/designs/url-shortener.md) and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) are the reference implementations. Each demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
 
 ### Phase B — Ten flagship HLDs (next)
 
-Convert the highest-traffic designs first:
+Convert the next nine flagship HLDs:
 
-1. URL shortener
-2. News feed
-3. Chat / messaging
-4. Ride matching
-5. Rate limiter
-6. Video streaming
-7. Notification platform
-8. LLM serving
-9. RAG system
-10. Booking system
+1. News feed
+2. Chat / messaging
+3. Ride matching
+4. Rate limiter
+5. Video streaming
+6. Notification platform
+7. LLM serving
+8. RAG system
+9. Booking system
 
 Each conversion is a **restructure**, not a rewrite of the facts. The deep content stays; the entry ramp and recall loop are added.
 

@@ -4,11 +4,13 @@
 >
 > The redirect path and the counting path have opposite constraints. The design wins by separating them completely.
 
-**Scale:** 10M active ads · 10K clicks/s peak · 100M clicks/day
-**Target:** Principal / Staff Engineer — Google, Meta, Amazon
-**Framework:** RESHADED · **Scope:** click redirect + analytics
-**Reading time:** 60 seconds · 10 minutes · 45 minutes
+**Scale:** 10M active ads · 10K clicks/s peak · 100M clicks/day<br>
+**Target:** Principal / Staff Engineer — Google, Meta, Amazon<br>
+**Framework:** RESHADED · **Scope:** click redirect + analytics<br>
+**Reading time:** 60 seconds · 10 minutes · 45 minutes<br>
 **Prerequisites:** [Kafka](../../technologies/kafka/README.md) · [Flink](../../technologies/flink/README.md) · [ClickHouse](../../technologies/clickhouse/README.md) · [Redis](../../technologies/redis/README.md)
+
+> **Color key:** 🟦 client / edge · 🟩 write path · 🟧 storage · 🟪 read / query · 🟥 failure
 
 ---
 
@@ -16,9 +18,19 @@
 
 | If you have | Read | You will be able to |
 |---|---|---|
-| **60 seconds** | [The 30-second version](#the-30-second-version) + [The big picture](#the-big-picture) | Explain the design in one breath |
-| **10 minutes** | [Level 1](#level-1--the-math-and-the-choices) + [Level 2](#level-2--the-design) | Draw the write and read paths |
-| **45 minutes** | The full page + [interview simulator](#interview-simulator) | Defend the design and survive follow-ups |
+| **⚡ 60 seconds** | [The 30-second version](#the-30-second-version) + [The big picture](#the-big-picture) | Explain the design in one breath |
+| **⏱️ 10 minutes** | [Level 1](#level-1--the-math-and-the-choices) + [Level 2](#level-2--the-design) | Draw the write and read paths |
+| **🧠 45 minutes** | The full page + [interview simulator](#interview-simulator) | Defend the design and survive follow-ups |
+
+### 🧭 Your Progress
+
+- [ ] 30-second version
+- [ ] Big picture
+- [ ] Level 1 — math
+- [ ] Level 2 — design
+- [ ] Level 3 — deep dives
+- [ ] Interview simulator
+- [ ] Flashcards
 
 > [!TIP]
 > The page is layered on purpose. You do not need to read all of it to get value. Start at the speed that matches your time.
@@ -31,12 +43,12 @@
 
 **Solution.** Redirect first. Publish the click asynchronously to Kafka. Deduplicate in three layers. Aggregate in 1-minute event-time windows. Serve queries from pre-aggregated ClickHouse rollups.
 
-**Hardest part.** Exactly-once counting without putting a single synchronous write on the redirect path.
+**Hardest part.** Exactly-once counting without putting a single synchronous durable write on the redirect path.
 
 **One sentence.** *Make the redirect dumb and fast; make the counting smart and asynchronous.*
 
 > [!IMPORTANT]
-> The redirect path has **no synchronous writes**. That one decision is the design. Everything else follows from it.
+> The redirect path has **no synchronous durable writes**. That one decision is the design. Everything else follows from it.
 
 ### The Five Numbers That Matter
 
@@ -55,12 +67,22 @@
 ```mermaid
 flowchart LR
     U[User clicks ad] --> E[Edge + Click Ingestion]
-    E -->|302 in <20 ms| A[Advertiser page]
+    E -->|302 under 20 ms| A[Advertiser page]
     E -->|async click event| K[(Kafka)]
     K --> F[Flink<br/>dedup + 1-min windows]
     F --> C[(ClickHouse<br/>rollups)]
     C --> Q[Query service]
     Q --> D[Advertiser dashboard]
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+
+    class U,E,A client
+    class K,F write
+    class C storage
+    class Q,D read
 ```
 
 **Read it left to right.** The user is redirected before the event is counted. The counting pipeline is asynchronous and replayable.
@@ -123,7 +145,7 @@ The Bloom filter can produce false positives, so it cannot be the only layer.
 
 ## Level 1 — The Math and the Choices
 
-> **Goal:** Understand what is being asked, what it costs, and why the storage layer is split in two.
+> 🧮 **Goal:** Understand what is being asked, what it costs, and why the storage layer is split in two.
 
 ### 1.1 Requirements: Separate the Two SLAs
 
@@ -235,7 +257,7 @@ At 100M clicks/day and a 90-day query window, that is 9B rows per scan. Even a c
 
 ## Level 2 — The Design
 
-> **Goal:** Draw the write path and the read path, and know why each component is there.
+> 🏗️ **Goal:** Draw the write path and the read path, and know why each component is there.
 
 ### 2.1 Detailed Architecture
 
@@ -279,9 +301,19 @@ flowchart TD
     CH --> QS
     QS <--> RC
     QS --> D[Advertiser dashboard]
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+
+    class U,CDN,CIS client
+    class K,F write
+    class R,CH,S3,RC storage
+    class QS,D read
 ```
 
-**Solid lines are the write path; the dashboard is the read path.** The redirect leaves the system at `CIS → U` and never touches Kafka, Flink, or ClickHouse synchronously.
+**The redirect returns at `CIS → U`; everything below Kafka is asynchronous.** The dashboard reads from ClickHouse through the Query Service.
 
 ### 2.2 Write Path: Redirect First, Count Later
 
@@ -334,13 +366,13 @@ GET /v1/click?ad_id=ad_9023871&click_id=01HX3K...&redirect=https://advertiser.ex
 | `ad_id` | Yes | Identifies the ad and its metadata |
 | `click_id` | Yes | UUIDv7 for idempotency |
 | `user_id` | No | Hashed/anonymized user identifier |
-| `redirect` | Yes | Destination; must match the ad's allowlist |
+| `redirect` | No | Optional destination hint; must match the ad record's allowlist. The response uses the stored destination. |
 
-**Response:** `302 Found` with `Location: <redirect>` and `X-Click-ID`.
-**Errors:** `400` missing parameters, `422` redirect not in the ad's allowlist.
+**Response:** `302 Found` with `Location: <stored destination>` and `X-Click-ID`.
+**Errors:** `400` missing parameters, `422` redirect hint not in the ad's allowlist.
 
 > [!CAUTION]
-> Never treat `redirect` as a free parameter. Look it up from the ad record in PostgreSQL using `ad_id`. A free redirect parameter is an open-redirect vulnerability.
+> Never treat `redirect` as a free parameter. The response destination is looked up from the ad record in PostgreSQL using `ad_id`; the `redirect` hint is only validated, never trusted. A free redirect parameter is an open-redirect vulnerability.
 
 <details>
 <summary>Show the full analytics and batch API contracts</summary>
@@ -415,7 +447,7 @@ Recent data is still changing as late events arrive, so a 30-second TTL bounds s
 
 ## Level 3 — The Deep Dives
 
-> **Goal:** Survive the follow-up questions. Each subsection is one of the three hard problems, plus the two operational questions interviewers ask next.
+> 🔬 **Goal:** Survive the follow-up questions. Each subsection is one of the three hard problems, plus the operational questions interviewers ask next.
 
 ### 3.1 Idempotency: Three Layers, One Guarantee
 
@@ -428,6 +460,16 @@ flowchart LR
     C -->|probably new| D{Flink keyed state<br/>exactly-once}
     D -->|duplicate| X
     D -->|new| E[Aggregate]
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef risk fill:#FFEBEE,stroke:#E53935,color:#B71C1C
+
+    class A,B client
+    class C storage
+    class D,E write
+    class X risk
 ```
 
 | Layer | Mechanism | Catches | Cost | Failure mode |
@@ -441,8 +483,9 @@ flowchart LR
 ```text
 At 0.01% FPR, a Bloom filter needs ~19.2 bits per element.
 10K clicks/s × 3,600 s = 36M elements/hour
-36M × 19.2 bits ≈ 691 Mbit ≈ 86 MB per hour
-Sizing for a full day (100M) ≈ 240 MB
+36M × 19.2 bits ≈ 691 Mbit ≈ 86 MB for the 1-hour window
+A full-day window (100M clicks) would need ~240 MB; use it only
+if retries can span a day.
 ```
 
 **Flink state sizing:**
@@ -491,12 +534,12 @@ Kafka source
 
 | Criterion | ClickHouse | Druid | BigQuery |
 |---|---|---|---|
-| Ingestion latency | ~1 s | ~1 s | ~60 s |
+| Ingestion latency | ~1 s | ~1 s | seconds–60 s |
 | Query latency (10B rows) | Sub-second | Sub-second | 2–10 s |
 | Operational complexity | Medium | High | Low (managed) |
 | Cost model | Self-hosted, predictable | Self-hosted, memory-heavy | Per-query, expensive at scale |
 | Materialized views | Native, auto-updated | Native | Scheduled |
-| **Verdict** | **Best fit** | Second choice | Poor fit for the freshness SLA |
+| **Verdict** | **✅ Best fit** | **⚠️ Second choice** | **❌ Poor fit for the freshness SLA** |
 
 **Schema:**
 
@@ -648,6 +691,17 @@ At 100K clicks/s and 1B clicks/day:
 | Assume `AggregatingMergeTree` dedups | Duplicate inserts double-count | Idempotent sink: deterministic window ID + replacing/merge |
 | Claim zero loss while dropping at the edge | Contradictory SLA | State the boundary: zero loss after Kafka, lossy at the edge unless WAL |
 
+### Spot the Mistake
+
+> A candidate partitions Kafka by `click_id` and uses processing time. What breaks?
+
+<details>
+<summary>Answer</summary>
+
+Partitioning by `click_id` destroys per-ad ordering and dedup locality; the hot-ad problem gets worse, and Flink's keyed state no longer aligns with the partition key. Processing time misattributes late clicks to the wrong minute, which corrupts billing. Fix both: partition by `ad_id` (salt only for hot ads) and use event time with a watermark.
+
+</details>
+
 ---
 
 ## Decision Log
@@ -678,7 +732,7 @@ At 100K clicks/s and 1B clicks/day:
 
 **Rubric (1–4):**
 
-| Dimension | 1 | 3 | 4 |
+| Dimension | Weak (1) | Good (3) | Strong (4) |
 |---|---|---|---|
 | Requirements | Misses scale | States QPS and SLAs | Separates redirect vs analytics, names out-of-scope |
 | Design | Boxes without flows | Correct write/read paths | Explains why each component exists |
@@ -688,7 +742,7 @@ At 100K clicks/s and 1B clicks/day:
 <details>
 <summary>Show the model whiteboard outline</summary>
 
-1. **Frame:** "Two SLAs: redirect <20 ms, analytics ~95 s. I will optimize the redirect first and make counting asynchronous."
+1. **Frame:** "Two SLAs: redirect under 20 ms, analytics ~95 s. I will optimize the redirect first and make counting asynchronous."
 2. **Scale:** 100M/day ≈ 1,157/s average, 10K/s peak. 36 GB/day raw, 10 GB/day aggregated.
 3. **Write path:** Browser → CDN → ingestion → 302; async Kafka → Flink → ClickHouse → S3.
 4. **Read path:** Query service → Redis cache → minute/hour/day rollup by range.
@@ -711,9 +765,9 @@ Answer each question out loud before opening the model answer. The goal is not t
 <details>
 <summary>Model answer</summary>
 
-The Kafka partition for that `ad_id` becomes hot, and Flink backpressure follows. Short term: salt the partition key with a random suffix so the hot ad spreads across partitions, while dedup still keys on `click_id` in Flink. Flink backpressure pauses the source rather than losing data; Kafka buffers the backlog. ClickHouse is not the first bottleneck because `AggregatingMergeTree` absorbs writes and queries are indexed by `(ad_id, minute_bucket)`.
+The Kafka partition for that `ad_id` becomes hot, and Flink backpressure follows. Short term: salt the partition key (for example, `ad_id + bucket`) so the hot ad spreads across partitions. In Flink, use a two-stage aggregation: key by `(ad_id, salt)` for partial windows, then merge the partials by `ad_id`. Dedup remains keyed by `click_id` in a separate state store. Flink backpressure pauses the source rather than losing data; Kafka buffers the backlog. ClickHouse is not the first bottleneck because `AggregatingMergeTree` absorbs writes and queries are indexed by `(ad_id, minute_bucket)`.
 
-**What earns the point:** naming the hot partition first, not ClickHouse; and knowing that backpressure is a feature, not a failure.
+**What earns the point:** naming the hot partition first, not ClickHouse; and knowing that salting the partition key requires a two-stage Flink aggregation, not just a new Kafka key.
 
 </details>
 
@@ -744,7 +798,7 @@ The 95-second pipeline is too slow for a budget that can exhaust in two minutes.
 <details>
 <summary>Model answer</summary>
 
-Lambda doubles operational complexity: two code paths, two schemas, and a reconciliation job. This design avoids it with event-time processing, a 30-second watermark, late-data side outputs, and `AggregatingMergeTree` for out-of-order upserts. The S3 archive is for audit and replay, not batch correction. If the business requires exact billing, add a batch reconciliation job over S3 as a correctness audit, but do not make it the primary path.
+Lambda doubles operational complexity: two code paths, two schemas, and a reconciliation job. This design avoids it with event-time processing, a 30-second watermark, late-data side outputs, and compact aggregate states in `AggregatingMergeTree`, backed by an idempotent sink. The S3 archive is for audit and replay, not batch correction. If the business requires exact billing, add a batch reconciliation job over S3 as a correctness audit, but do not make it the primary path.
 
 **What earns the point:** knowing when Lambda is justified (exact billing, long lookback) and when it is complexity theatre.
 
@@ -882,6 +936,18 @@ The hot ad partition, followed by Flink dedup state. ClickHouse is third. Fix th
 | **AggregatingMergeTree** | ClickHouse engine that stores and merges aggregate states |
 | **Rollup** | A pre-aggregated table at a coarser time granularity |
 | **Exactly-once** | A processing guarantee scoped to the system boundary; sinks still need idempotence |
+
+---
+
+## Confidence Check
+
+- [ ] 1 — I recognize the terms
+- [ ] 2 — I can explain the flow
+- [ ] 3 — I can draw the design
+- [ ] 4 — I can defend the trade-offs
+- [ ] 5 — I can handle the follow-ups
+
+If you scored 3 or below, re-read Level 1 and Level 2. If you scored 4–5, run the 45-minute drill without notes.
 
 ---
 

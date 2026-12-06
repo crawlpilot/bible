@@ -41,7 +41,7 @@ Additional rules by type:
 - **Leadership:** quantified result, principal-level scope (org-wide or ambiguous), and what you personally did versus the team.
 - **Book summary:** chapter-level ideas plus "what I will do differently", not a table of contents.
 
-> **Learning experience:** New and rewritten flagship pages must follow [AGENTS.md](AGENTS.md). The reference implementation is [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md). The quality bar above still applies; AGENTS.md adds the page architecture, visual grammar, and recall loop.
+> **Learning experience:** New and rewritten flagship pages must follow [AGENTS.md](AGENTS.md). The reference implementations are [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md) and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md). The quality bar above still applies; AGENTS.md adds the page architecture, visual grammar, and recall loop.
 
 ---
 

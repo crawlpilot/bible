@@ -2,14 +2,14 @@
 
 > Every full design in one place. Read the requirements, estimate the numbers yourself, then compare. Each design is calibrated to principal/staff scope.
 
-> **Reference implementation:** [Ad click aggregator](ad-click-aggregator.md) uses the three-speed learning format — 60-second summary, visual walkthrough, checkpoints, whiteboard drill, and flashcards. Use it as the model for new designs. See [AGENTS.md](../../AGENTS.md).
+> **Reference implementations:** [Ad click aggregator](ad-click-aggregator.md) and [URL shortener](url-shortener.md) use the three-speed learning format — 60-second summary, visual walkthrough, checkpoints, whiteboard drill, and flashcards. Use them as the model for new designs. See [AGENTS.md](../../AGENTS.md).
 
 ## Core Designs
 
 | Design | Format | Scale | Hard problem |
 |---|---|---|---|
 | [Movie booking platform](booking-system/README.md) | Multi-file (00–11) | 75M MAU, 50K concurrent | Zero double-booking under contention |
-| [URL shortener](url-shortener.md) | Single file | 100M links/day, 10B redirects/day | Collision-free code allocation, 500K rps, hot keys |
+| [URL shortener](url-shortener.md) | Single file, learning format | 100M links/day, 10B redirects/day | Collision-free code allocation, 500K rps, hot keys |
 | [News feed](news-feed.md) | Single file | 300M DAU, 3B feed requests/day | Hybrid fanout, ranking latency, stable pagination |
 | [Chat / messaging](chat-system.md) | Single file | 100M DAU, 20B messages/day | Per-conversation ordering, multi-device sync, presence |
 | [Ride matching](ride-matching.md) | Single file | 20M rides/day, 1M drivers | Geospatial index, one-active-ride invariant |
@@ -34,7 +34,7 @@
 ## Reading Order
 
 1. [SLO design guide](slo-design-guide.md) — set the reliability vocabulary first.
-2. [URL shortener](url-shortener.md) — cache hierarchy and hot-key isolation.
+2. [URL shortener](url-shortener.md) — cache hierarchy, hot-key isolation, and the three-speed learning format.
 3. [Movie booking platform](booking-system/README.md) — contention and invariants.
 4. [News feed](news-feed.md) — fanout, ranking, pagination.
 5. [Chat / messaging](chat-system.md) — ordering, delivery, multi-device sync.

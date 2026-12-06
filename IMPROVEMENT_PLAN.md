@@ -1,6 +1,6 @@
 # Improvement Plan — Deep Review, AI Engineering Expansion, and Documentation Repair
 
-> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and the learning-experience pilot done). Health check: **0 errors, 0 warnings** across 737 checked Markdown files.
+> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and two learning-experience pilots done). Health check: **0 errors, 0 warnings** across 737 checked Markdown files.
 > **Scope of the audit:** all Markdown content, directory structure, indexes, links, duplicates, and content depth.
 > **Quality standard:** [CONTRIBUTING.md](CONTRIBUTING.md). **Health check:** `node scripts/repo-health.mjs`.
 
@@ -230,7 +230,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 |---|---|
 | Reference cheatsheets | ✅ Complete: Kafka, SQL, Kubernetes, HTTP (+ Redis) |
 | Distributed-systems failure scenarios | ✅ Complete: [five worked scenarios](Architecture/distributed-systems/failure-scenarios.md) with timeline, detection, blast radius, mitigation, recovery, trade-off |
-| Learning experience redesign | ✅ Pilot complete: [ad click aggregator](HLD/designs/ad-click-aggregator.md) uses the three-speed format; rules in [AGENTS.md](AGENTS.md); rollout in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
+| Learning experience redesign | ✅ Pilots complete: [URL shortener](HLD/designs/url-shortener.md) and [ad click aggregator](HLD/designs/ad-click-aggregator.md) use the three-speed format; rules in [AGENTS.md](AGENTS.md); rollout in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
 | DSA practical drills 7–10 | File system, log aggregator, token-budget batcher, consistent-hash ring; tested |
 | Book summaries | Clean Architecture, Accelerate, Database Internals, Understanding Distributed Systems, An Elegant Puzzle |
 | Grokking OOD summary | Chapter-level, with LLD connections |
@@ -245,14 +245,14 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 |---|---|
 | Define the page architecture, visual grammar, and voice | ✅ [AGENTS.md](AGENTS.md) |
 | Write the rollout plan, metrics, and anti-patterns | ✅ [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
-| Pilot on one flagship HLD | ✅ [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
-| Convert the next 10 flagship HLDs | 🔲 |
+| Pilot on two flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
+| Convert the next nine flagship HLDs | 🔲 |
 | Convert section hubs to learning paths | 🔲 |
 | Convert technology deep dives (Kafka, ClickHouse, Redis first) | 🔲 |
 | Add a structural learning-format check to CI | 🔲 |
 | Measure 60-second recall and 7-day flashcard retention | 🔲 |
 
-**Definition of done for the pilot:** the page has a 30-second version, five numbers, a ≤7-node diagram, one traced request, three hard problems, four checkpoints, five interview questions, ten flashcards, a whiteboard drill, and a cheat card. The health check passes and the page is linked from both HLD indexes.
+**Definition of done for each pilot:** the page has a 30-second version, five numbers, a ≤7-node diagram, one traced request, three hard problems, four checkpoints, five interview questions, ten flashcards, a whiteboard drill, and a cheat card. The health check passes and the page is linked from both HLD indexes.
 
 ### Phase 3 — Maintenance (quarterly)
 

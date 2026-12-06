@@ -2,8 +2,8 @@
 
 > Read this before writing or rewriting any document in this repository. It defines the structure, voice, and visual grammar that make a 600-line design understandable in 60 seconds.
 
-**Canonical companion:** [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) explains why this system exists and how it rolls out.
-**Factual quality bar:** [CONTRIBUTING.md](CONTRIBUTING.md).
+**Canonical companion:** [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) explains why this system exists and how it rolls out.<br>
+**Factual quality bar:** [CONTRIBUTING.md](CONTRIBUTING.md).<br>
 **Role and domain context:** [CLAUDE.md](CLAUDE.md).
 
 ---
@@ -22,6 +22,42 @@ Every flagship page must work at three speeds:
 
 > [!IMPORTANT]
 > **The one rule:** the first screen stands alone, the last screen tests something, and the depth never leaves.
+
+---
+
+## 1a. Repository Context
+
+This is the single source of truth for **Principal / Staff Engineer** interview preparation at FAANG and FAANG-adjacent companies. The target is not coverage; it is the ability to make and defend technical decisions.
+
+| Section | What it covers |
+|---|---|
+| [AI](AI/README.md) | AI engineering, LLM systems, agents, evals, guardrails, inference, RAG |
+| [HLD](HLD/README.md) | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns |
+| [LLD](LLD/README.md) | OOP/SOLID, design patterns, OOD problems, DDD, system components |
+| [technologies](technologies/README.md) | Per-technology deep dives: architecture, internals, tuning, production |
+| [Architecture](Architecture/README.md) | ADRs, RFCs, distributed systems, DDD, microservices, database design |
+| [Development](Development/README.md) | CI/CD, code review, testing, observability, incidents, standards |
+| [Security](Security/README.md) | AuthN/AuthZ, cryptography, zero trust, threat modeling, pentesting |
+| [Leadership](Leadership/README.md) | SSTAR stories, principal-engineer skills, manager frameworks, influence |
+| [ProjectManagement](ProjectManagement/README.md) | OKRs, estimation, roadmaps, metrics, stakeholder communication |
+| [DSA](DSA/README.md) | Pattern playbooks, practical coding drills, system-design data structures |
+| [Books](Books/README.md) | Chapter-level summaries with actionable takeaways |
+| [CloudArchitecture](CloudArchitecture/README.md) | AWS, Azure, GCP, multi-cloud, cloud patterns |
+| [languages](languages/README.md) | Java, Kotlin, Python internals and idioms |
+| [Reference](Reference/cheatsheets/README.md) | Redis, Kafka, SQL, Kubernetes, HTTP cheatsheets |
+| [research_papers](research_papers/README.md) | Foundational paper summaries |
+| [Body_Of_Work](Body_Of_Work/README.md) | Real production programs and migrations |
+
+**Quality bar (all documents):**
+
+1. **Concrete numbers** — QPS, latency, storage, node count, cost. State assumptions.
+2. **Explicit trade-offs** — a table with both sides, a recommendation, and a reversal condition.
+3. **Failure modes** — detection, blast radius, mitigation, recovery, degraded behavior.
+4. **Consistency position** — CP/AP, strong/eventual, and what happens during a partition.
+5. **Interview framing** — what is being tested and what a strong answer sounds like.
+6. **Navigability** — linked from a section README; no broken links; no orphans.
+
+The full role context, repository history, and interview modes are in [CLAUDE.md](CLAUDE.md). The factual standards and templates are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -219,6 +255,96 @@ Before adding a callout, ask: **would the reader make a wrong decision without i
 
 ---
 
+## 5a. Color and Icon System
+
+Color is **semantic**, not decorative. Use the same palette on every page so a reader learns it once.
+
+| Color | Fill / stroke | Meaning |
+|---|---|---|
+| Blue | `#E3F2FD` / `#1E88E5` | Client, edge, ingress |
+| Green | `#E8F5E9` / `#43A047` | Write path, healthy, success |
+| Orange | `#FFF3E0` / `#FB8C00` | Storage, durable state |
+| Purple | `#F3E5F5` / `#8E24AA` | Read path, query, analytics |
+| Red | `#FFEBEE` / `#E53935` | Failure, blocked, risk |
+| Gray | `#ECEFF1` / `#546E7A` | External or optional |
+
+Every Mermaid diagram starts with the same class definitions:
+
+```mermaid
+flowchart LR
+    A[Client] --> B[Write service]
+    B --> C[(Store)]
+    C --> D[Query service]
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+    classDef risk fill:#FFEBEE,stroke:#E53935,color:#B71C1C
+
+    class A client
+    class B write
+    class C storage
+    class D read
+```
+
+### Icon vocabulary
+
+Use icons as **wayfinding**, never as decoration. One icon per heading, and only in `###` subheadings or section kickers — not in `##` headings that are link targets, because icons change the anchor slug.
+
+| Icon | Meaning |
+|---|---|
+| ⚡ | 30-second version, speed |
+| 🗺️ | Big picture, map |
+| 🧮 | Math, estimation |
+| 🏗️ | Design, architecture |
+| 🔬 | Deep dive |
+| 💥 | Failure modes |
+| 📈 | Scale, 10× |
+| ⚠️ | Common mistakes |
+| 🧭 | Decision log |
+| ⏱️ | Timed drill |
+| 🎤 | Interview simulator |
+| 🎴 | Flashcards |
+| 🏁 | Cheat card |
+| 📚 | Glossary |
+| 🔗 | Related |
+
+**Rules:**
+
+- No emoji in prose. Icons belong in headings, table cells, and the legend.
+- Color must encode meaning. If a node is blue, it is client/edge; if orange, it is storage.
+- Do not use more than two colors in the first diagram beyond the semantic palette.
+- Always include a one-line legend when a diagram uses more than three colors.
+
+### Progress and confidence
+
+Every flagship page starts with a progress tracker and ends with a confidence check. Both use GitHub task lists, which are clickable in the browser.
+
+```markdown
+### Your Progress
+
+- [ ] 30-second version
+- [ ] Big picture
+- [ ] Level 1 — math
+- [ ] Level 2 — design
+- [ ] Level 3 — deep dives
+- [ ] Interview simulator
+- [ ] Flashcards
+```
+
+```markdown
+### Confidence Check
+
+- [ ] 1 — I recognize the terms
+- [ ] 2 — I can explain the flow
+- [ ] 3 — I can draw the design
+- [ ] 4 — I can defend the trade-offs
+- [ ] 5 — I can handle the follow-ups
+```
+
+---
+
 ## 6. Interaction Patterns
 
 ### Predict then reveal
@@ -375,6 +501,8 @@ A flagship page is done when:
 - [ ] There are **≥ 5 interview questions** with model answers and "what earns the point".
 - [ ] There are **≥ 10 flashcards**.
 - [ ] The cheat card fits on one screen.
+- [ ] Semantic color classes are applied to every Mermaid diagram.
+- [ ] The page starts with a progress tracker and ends with a confidence check.
 - [ ] Every internal link resolves.
 - [ ] The section README links the page.
 - [ ] `node scripts/repo-health.mjs --strict` passes.
@@ -393,7 +521,9 @@ A flagship page is done when:
 | Put the core narrative in `<details>` | Readers should not click to understand |
 | Use quizzes for trivia | Test decisions, trade-offs, and failures |
 | Add a callout to every paragraph | Callouts lose meaning |
-| Use emoji or exclamation marks | Noise, not signal |
+| Use color without meaning | Turns the palette into decoration |
+| Put an icon in every heading | Noise; icons are wayfinding, not wallpaper |
+| Use emoji in prose | Noise, not signal |
 | Invent a number to fill a table | Destroys trust; use "reported" or omit |
 | Add a second source of truth | Link to the canonical document |
 | Build a site before the pages work | Rendering is not learning |
@@ -420,4 +550,4 @@ A flagship page is done when:
 
 ---
 
-**Reference implementation:** [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)
+**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md) and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)

@@ -4,7 +4,7 @@
 
 This section is a practice surface, not a catalog. Pick a design, close the file, and reproduce the capacity math and the three hardest decisions from memory.
 
-> **Start with the model page:** [Ad click aggregator](designs/ad-click-aggregator.md) demonstrates the three-speed learning format — 60 seconds, 10 minutes, 45 minutes. New designs should follow [AGENTS.md](../AGENTS.md).
+> **Start with the model pages:** [URL shortener](designs/url-shortener.md) and [Ad click aggregator](designs/ad-click-aggregator.md) demonstrate the three-speed learning format — 60 seconds, 10 minutes, 45 minutes. New designs should follow [AGENTS.md](../AGENTS.md).
 
 ---
 
@@ -13,7 +13,7 @@ This section is a practice surface, not a catalog. Pick a design, close the file
 | Design | Scale / focus | What it exercises |
 |---|---|---|
 | [Movie booking platform](designs/booking-system/README.md) | 75M MAU, 50K concurrent, zero double-booking | Seat locking, Redis + DB atomicity, Saga, caching, search |
-| [URL shortener](designs/url-shortener.md) | 100M links/day, 10B redirects/day | Code allocation, 301 vs 302, cache hierarchy, hot keys, abuse |
+| [URL shortener](designs/url-shortener.md) | 100M links/day, 10B redirects/day | Code allocation, 301 vs 302, cache hierarchy, hot keys, abuse; **learning-format reference** |
 | [News feed](designs/news-feed.md) | 300M DAU, 3B requests/day | Hybrid fanout, two-stage ranking, deletion, cursor stability |
 | [Chat / messaging](designs/chat-system.md) | 100M DAU, 20B messages/day | Per-conversation ordering, delivery, multi-device sync, presence |
 | [Ride matching](designs/ride-matching.md) | 20M rides/day, 1M drivers | H3 geo index, assignment invariant, ETA scoring, surge |
