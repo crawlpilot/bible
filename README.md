@@ -2,7 +2,7 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~189,000 lines across 735 documents.** Built for depth, not coverage theatre.
+**~189,000 lines across 736 documents.** Built for depth, not coverage theatre.
 
 [![Docs health](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml/badge.svg)](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml)
 
@@ -30,7 +30,7 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 | **[HLD](HLD/README.md)** | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns | 61 | ★★★★★ |
 | **[LLD](LLD/README.md)** | OOP/SOLID, 40+ design patterns, OOD problems, DDD, system components | 105 | ★★★★★ |
 | **[technologies](technologies/README.md)** | Per-technology deep dives: architecture, internals, tuning, production, papers | 100 | ★★★★★ |
-| **[Architecture](Architecture/README.md)** | ADRs, RFCs, distributed systems, DDD, microservices, DB design | 42 | ★★★★☆ |
+| **[Architecture](Architecture/README.md)** | ADRs, RFCs, distributed systems, DDD, microservices, DB design | 43 | ★★★★★ |
 | **[Development](Development/README.md)** | CI/CD, code review, testing, observability, incidents, engineering standards | 103 | ★★★★☆ |
 | **[Security](Security/README.md)** | AuthN/AuthZ, cryptography, zero trust, threat modeling, pentesting | 18 | ★★★☆☆ |
 | **[Leadership](Leadership/README.md)** | SSTAR stories, PE skills, manager frameworks, influence, vision | 28 | ★★★★☆ |
@@ -39,7 +39,7 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 | **[Books](Books/README.md)** | Chapter-level summaries with actionable takeaways | 30 | ★★★★☆ |
 | **[CloudArchitecture](CloudArchitecture/README.md)** | AWS/Azure services, cloud patterns, multi-cloud | 45 | ★★★★☆ |
 | **[languages](languages/README.md)** | Java, Kotlin, Python internals and idioms | 21 | ★★★★☆ |
-| **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets: Redis, Kafka, SQL, Kubernetes, HTTP | 33 | ★★★★★ |
+| **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets: Redis, Kafka, SQL, Kubernetes, HTTP | 34 | ★★★★★ |
 | **[research_papers](research_papers/README.md)** | Foundational paper summaries | 3 | ★★☆☆☆ |
 | **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs: Thanos, OTel migration, maker-checker | 4 | ★★★★☆ |
 

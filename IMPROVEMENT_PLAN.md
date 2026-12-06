@@ -1,6 +1,6 @@
 # Improvement Plan — Deep Review, AI Engineering Expansion, and Documentation Repair
 
-> **Status:** Phase 1 complete (classic HLD set, priority technology deep dives, runnable eval harness, MCP and agent-memory deep dives). Health check: **0 errors, 0 warnings** across 712 checked Markdown files.
+> **Status:** Phase 1 complete; Phase 2 in progress (Kafka, SQL, Kubernetes, and HTTP reference cheatsheets plus five distributed-systems failure scenarios done). Health check: **0 errors, 0 warnings** across 735 checked Markdown files.
 > **Scope of the audit:** all Markdown content, directory structure, indexes, links, duplicates, and content depth.
 > **Quality standard:** [CONTRIBUTING.md](CONTRIBUTING.md). **Health check:** `node scripts/repo-health.mjs`.
 
@@ -229,7 +229,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 | Task | Acceptance criteria |
 |---|---|
 | Reference cheatsheets | ✅ Complete: Kafka, SQL, Kubernetes, HTTP (+ Redis) |
-| Distributed-systems failure scenarios | 5 worked scenarios with timeline, detection, mitigation |
+| Distributed-systems failure scenarios | ✅ Complete: [five worked scenarios](Architecture/distributed-systems/failure-scenarios.md) with timeline, detection, blast radius, mitigation, recovery, trade-off |
 | DSA practical drills 7–10 | File system, log aggregator, token-budget batcher, consistent-hash ring; tested |
 | Book summaries | Clean Architecture, Accelerate, Database Internals, Understanding Distributed Systems, An Elegant Puzzle |
 | Grokking OOD summary | Chapter-level, with LLD connections |
@@ -330,6 +330,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 | AI engineering documents | 0 | **10** | 10 |
 | Runnable AI labs | 0 | **1** | 1 |
 | MCP + agent-memory deep dives | 0 | **2** | 2 |
+| Reference cheatsheet sets | 1 (Redis) | **5** | 5 |
 | Classic HLD designs | 0 of 7 priority | **7 of 7** | 7 of 7 |
 | Priority technology stubs | 3 | **0** | 0 |
 | Docs with a section index | ~70% | ~100% | 100% |

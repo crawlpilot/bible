@@ -147,6 +147,6 @@ spec:
 
 ## Related
 
-- [Kubernetes deep dive](../../technologies/kubernetes/README.md) — control plane, scheduling, networking, storage
-- [CI/CD](../../Development/ci-cd/README.md) — deployment pipelines and progressive delivery
-- [Rate limiter HLD](../../HLD/designs/rate-limiter.md) — sidecar and gateway deployment patterns
+- [Kubernetes deep dive](../../../technologies/kubernetes/README.md) — control plane, scheduling, networking, storage
+- [CI/CD](../../../Development/ci-cd/README.md) — deployment pipelines and progressive delivery
+- [Rate limiter HLD](../../../HLD/designs/rate-limiter.md) — sidecar and gateway deployment patterns

@@ -114,6 +114,6 @@ FROM / JOIN
 
 ## Related
 
-- [PostgreSQL deep dive](../../technologies/postgresql/README.md) — MVCC, vacuum, indexes, replication, tuning
+- [PostgreSQL deep dive](../../../technologies/postgresql/README.md) — MVCC, vacuum, indexes, replication, tuning
 - [Redis reference](../redis/README.md) — caching layer in front of SQL
-- [Rate limiter LLD](../../LLD/system-components/README.md) — SQL-backed counters and idempotency
+- [Rate limiter LLD](../../../LLD/system-components/README.md) — SQL-backed counters and idempotency

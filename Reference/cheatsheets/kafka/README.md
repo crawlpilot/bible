@@ -89,6 +89,6 @@ Per-partition throughput with batching is commonly **10–50 MB/s** on modern ha
 
 ## Related
 
-- [Kafka deep dive](../../technologies/kafka/README.md) — architecture, replication, storage, tuning
-- [Notification platform HLD](../../HLD/designs/notification-platform.md) — queue-backed fanout
-- [Event-driven architecture](../../Architecture/microservices/README.md) — patterns and trade-offs
+- [Kafka deep dive](../../../technologies/kafka/README.md) — architecture, replication, storage, tuning
+- [Notification platform HLD](../../../HLD/designs/notification-platform.md) — queue-backed fanout
+- [Event-driven architecture](../../../Architecture/microservices/README.md) — patterns and trade-offs

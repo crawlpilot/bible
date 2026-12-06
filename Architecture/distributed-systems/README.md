@@ -21,6 +21,7 @@
 | [network-components-deep-dive.md](network-components-deep-dive.md) | OSI-layer taxonomy of forward and reverse proxies, L4/L7 load balancers, Nginx, HAProxy, Envoy, DNS/GSLB, and service-mesh east-west traffic. | The ingress path is where TLS, retries, timeouts, and much of your tail latency actually live. |
 | [gossip-protocols-and-epidemic-broadcast.md](gossip-protocols-and-epidemic-broadcast.md) | Epidemic dissemination (SIR model), push/pull gossip, convergence math, SWIM membership, anti-entropy, and gossip versus consensus. | Cluster membership and failure detection at hundreds of nodes are gossip problems. |
 | [crdts-and-conflict-resolution.md](crdts-and-conflict-resolution.md) | Last-write-wins, operational transformation, CRDT counters/sets/registers/sequences, and when convergence beats coordination. | The main alternative to consensus for offline and multi-leader writes, with explicit data-loss trade-offs. |
+| [failure-scenarios.md](failure-scenarios.md) | Five worked end-to-end failures: duplicate charge on failover, multi-region oversell, poison Kafka message, expired lock, retry storm. Each has a timeline, detection, blast radius, mitigation, recovery, and trade-off. | The synthesis file: ties consistency, idempotency, locking, messaging, and resilience into the answer an interviewer actually wants. |
 
 ## Reading Order
 
@@ -39,6 +40,7 @@
 13. [network-components-deep-dive.md](network-components-deep-dive.md) — follows the request path into the cluster.
 14. [gossip-protocols-and-epidemic-broadcast.md](gossip-protocols-and-epidemic-broadcast.md) — scales membership without consensus.
 15. [crdts-and-conflict-resolution.md](crdts-and-conflict-resolution.md) — closes with the coordination-free alternative.
+16. [failure-scenarios.md](failure-scenarios.md) — synthesizes everything into five end-to-end failure analyses.
 
 ## How to Use This Section
 
@@ -52,5 +54,4 @@
 
 - No single file synthesizes CAP and PACELC into one decision table; the position is spread across consistency, replication, and multi-region files.
 - Quorum mechanics appear mainly inside replication and consensus; there is no dedicated treatment of quorum reads/writes, read repair, and hinted handoff.
-- No worked end-to-end failure analysis of one complete system (for example a payment path) that ties every mechanism in this section together.
 - No treatment of formal verification or linearizability testing (Jepsen-style), which is how these claims are actually validated.

@@ -51,5 +51,5 @@ Use `/adr [decision]` with Claude to generate a complete ADR.
 |---|---|
 | [browser-use-architecture.md](browser-use-architecture.md) | Architecture of a browser automation agent: control loop, DOM abstraction, action space, isolation, and failure handling |
 | [microservices/README.md](microservices/README.md) | Sidecar pattern with Envoy, OpenTelemetry, and Consul |
-| [distributed-systems/README.md](distributed-systems/README.md) | Consistency, consensus, replication, time, idempotency, and failure detection |
+| [distributed-systems/README.md](distributed-systems/README.md) | Consistency, consensus, replication, time, idempotency, failure detection, and five worked failure scenarios |
 | [ddd/README.md](ddd/README.md) | Domain-Driven Design: strategic, tactical, and organizational patterns |

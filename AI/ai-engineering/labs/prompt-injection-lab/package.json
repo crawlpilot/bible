@@ -1,0 +1,12 @@
+{
+  "name": "prompt-injection-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A dependency-free prompt-injection defense lab: payloads, layered policy, and a scoring harness.",
+  "scripts": {
+    "test": "node --test",
+    "eval": "node src/runner.mjs",
+    "gate": "node src/runner.mjs --gate"
+  }
+}
