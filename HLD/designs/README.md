@@ -2,6 +2,8 @@
 
 > Every full design in one place. Read the requirements, estimate the numbers yourself, then compare. Each design is calibrated to principal/staff scope.
 
+> **Reference implementation:** [Ad click aggregator](ad-click-aggregator.md) uses the three-speed learning format — 60-second summary, visual walkthrough, checkpoints, whiteboard drill, and flashcards. Use it as the model for new designs. See [AGENTS.md](../../AGENTS.md).
+
 ## Core Designs
 
 | Design | Format | Scale | Hard problem |
@@ -17,7 +19,7 @@
 | [Digital bank KYC](digital-bank-kyc/README.md) | Multi-file (01–06) | Regulated onboarding | Workflow orchestration, compliance, fraud, DR |
 | [Collaborative document editing](collaborative-document-editing.md) | Single file | Real-time multi-user | Conflict resolution, presence, persistence |
 | [IAM service](iam-service.md) | Single file | Central authorization | Policy consistency, revocation, token lifecycle |
-| [Ad click aggregator](ad-click-aggregator.md) | Single file | High-volume events | Exactly-once aggregation, attribution windows |
+| [Ad click aggregator](ad-click-aggregator.md) | Single file, learning format | High-volume events | Exactly-once aggregation, tiered rollups, hot partitions |
 | [SLO design guide](slo-design-guide.md) | Guide | Reliability targets | SLI/SLO selection, error budgets, burn-rate alerts |
 
 ## AI Infrastructure Designs
@@ -37,7 +39,7 @@
 4. [News feed](news-feed.md) — fanout, ranking, pagination.
 5. [Chat / messaging](chat-system.md) — ordering, delivery, multi-device sync.
 6. [Ride matching](ride-matching.md) — geospatial state and assignment consistency.
-7. [Ad click aggregator](ad-click-aggregator.md) — streaming and exactly-once.
+7. [Ad click aggregator](ad-click-aggregator.md) — streaming, exactly-once, and the three-speed learning format.
 8. [Notification platform](notification-platform.md) — policy, dedup, provider failover.
 9. [IAM service](iam-service.md) — authorization and consistency.
 10. [Rate limiter](rate-limiter.md) — distributed counters and failure semantics.

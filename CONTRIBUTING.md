@@ -41,6 +41,8 @@ Additional rules by type:
 - **Leadership:** quantified result, principal-level scope (org-wide or ambiguous), and what you personally did versus the team.
 - **Book summary:** chapter-level ideas plus "what I will do differently", not a table of contents.
 
+> **Learning experience:** New and rewritten flagship pages must follow [AGENTS.md](AGENTS.md). The reference implementation is [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md). The quality bar above still applies; AGENTS.md adds the page architecture, visual grammar, and recall loop.
+
 ---
 
 ## Templates
@@ -264,6 +266,7 @@ A contribution is done when:
 - [ ] Every number has an assumption, a unit, and a source or calculation.
 - [ ] At least one trade-off table includes a recommendation and a reversal condition.
 - [ ] Failure modes and degraded behaviour are documented.
+- [ ] For flagship pages, the three-speed contract in [AGENTS.md](AGENTS.md) is satisfied.
 - [ ] The section README links the new document with a one-line description.
 - [ ] `node scripts/repo-health.mjs` passes (or the exception is documented).
 - [ ] No duplicate content: the new file either replaces or explicitly supersedes an existing one.

@@ -4,6 +4,8 @@
 
 This section is a practice surface, not a catalog. Pick a design, close the file, and reproduce the capacity math and the three hardest decisions from memory.
 
+> **Start with the model page:** [Ad click aggregator](designs/ad-click-aggregator.md) demonstrates the three-speed learning format — 60 seconds, 10 minutes, 45 minutes. New designs should follow [AGENTS.md](../AGENTS.md).
+
 ---
 
 ## Full Designs
@@ -21,7 +23,7 @@ This section is a practice surface, not a catalog. Pick a design, close the file
 | [Digital bank KYC](designs/digital-bank-kyc/README.md) | Regulated onboarding, multi-step workflow | Workflow engine, compliance, fraud, DR |
 | [Collaborative document editing](designs/collaborative-document-editing.md) | Real-time multi-user editing | CRDTs, presence, conflict resolution, persistence |
 | [IAM service](designs/iam-service.md) | Central authorization at scale | Policy model, token lifecycle, consistency, revocation |
-| [Ad click aggregator](designs/ad-click-aggregator.md) | High-volume event ingestion | Streaming aggregation, exactly-once, attribution windows |
+| [Ad click aggregator](designs/ad-click-aggregator.md) | High-volume event ingestion | Streaming aggregation, exactly-once, tiered queries; **reference implementation of the learning format** |
 | [SLO design guide](designs/slo-design-guide.md) | Reliability targets | SLI/SLO/error budgets, burn-rate alerting |
 
 ## AI Infrastructure Designs

@@ -1,140 +1,511 @@
 # HLD: Ad Click Aggregator
 
-**Design Target:** Principal Engineer bar — Google / Meta / Amazon  
-**Scale:** 10M active ads, 10k clicks/second peak, 100M clicks/day  
-**Framework:** RESHADED
+> **One click. 20 ms to redirect. 90 seconds to count. Zero lost.**
+>
+> The redirect path and the counting path have opposite constraints. The design wins by separating them completely.
+
+**Scale:** 10M active ads · 10K clicks/s peak · 100M clicks/day
+**Target:** Principal / Staff Engineer — Google, Meta, Amazon
+**Framework:** RESHADED · **Scope:** click redirect + analytics
+**Reading time:** 60 seconds · 10 minutes · 45 minutes
+**Prerequisites:** [Kafka](../../technologies/kafka/README.md) · [Flink](../../technologies/flink/README.md) · [ClickHouse](../../technologies/clickhouse/README.md) · [Redis](../../technologies/redis/README.md)
 
 ---
 
-## Table of Contents
+## Choose Your Depth
 
-1. [Requirements](#1-requirements)
-2. [Estimation](#2-estimation)
-3. [Storage Strategy](#3-storage-strategy)
-4. [High-Level Design](#4-high-level-design)
-5. [API Contracts](#5-api-contracts)
-6. [Detail Deep Dives](#6-detail-deep-dives)
-7. [Evaluate — Bottlenecks & Failure Modes](#7-evaluate--bottlenecks--failure-modes)
-8. [Distinctive Features](#8-distinctive-features)
-9. [Follow-Up Interviewer Questions](#9-follow-up-interviewer-questions)
+| If you have | Read | You will be able to |
+|---|---|---|
+| **60 seconds** | [The 30-second version](#the-30-second-version) + [The big picture](#the-big-picture) | Explain the design in one breath |
+| **10 minutes** | [Level 1](#level-1--the-math-and-the-choices) + [Level 2](#level-2--the-design) | Draw the write and read paths |
+| **45 minutes** | The full page + [interview simulator](#interview-simulator) | Defend the design and survive follow-ups |
 
----
-
-## 1. Requirements
-
-### Functional
-| # | Requirement |
-|---|-------------|
-| F1 | User clicks an ad and is redirected to the advertiser's website |
-| F2 | Advertisers can query ad click metrics over time with minimum 1-minute granularity |
-
-### Non-Functional
-| # | Requirement | Target |
-|---|-------------|--------|
-| NF1 | Peak throughput | 10,000 clicks/second |
-| NF2 | Analytics query latency | < 1 second P99 |
-| NF3 | Click data durability | Zero data loss — fault tolerant pipeline |
-| NF4 | Data freshness | Clicks queryable within 1–2 minutes of occurring |
-| NF5 | Idempotency | No double-counting of the same click event |
-
-### Out of Scope
-- Ad targeting / serving
-- Fraud / spam detection
-- Cross-device tracking, geo/demographic profiling
-- Conversion tracking
+> [!TIP]
+> The page is layered on purpose. You do not need to read all of it to get value. Start at the speed that matches your time.
 
 ---
 
-## 2. Estimation
+## The 30-Second Version
 
-### Traffic
-```
-Peak writes:   10,000 clicks/second
-Average writes: ~1,000 clicks/second  (peak ≈ 10× average heuristic)
-Daily clicks:   1,000 × 86,400 ≈ 100M clicks/day
-```
+**Problem.** A click must redirect in under 20 ms, but the advertiser wants an accurate count within about 90 seconds. A synchronous write on the redirect path would make the user wait for Kafka, Flink, and ClickHouse.
 
-### Click Event Payload
-```
-Fields: click_id (16B), ad_id (8B), user_id (8B), timestamp (8B),
-        ip (16B), user_agent (100B), referrer_url (100B), page_url (100B)
-Payload size ≈ 360 bytes (compressed ~180 bytes)
-```
+**Solution.** Redirect first. Publish the click asynchronously to Kafka. Deduplicate in three layers. Aggregate in 1-minute event-time windows. Serve queries from pre-aggregated ClickHouse rollups.
 
-### Raw Storage
-```
-Daily raw:    100M × 360B  ≈  36 GB/day
-Annual raw:   36 × 365     ≈  13 TB/year
-Kafka (7-day retention):    ≈  252 GB
-S3 (cold archive, compressed): ≈ 2.3 TB/year
-```
+**Hardest part.** Exactly-once counting without putting a single synchronous write on the redirect path.
 
-### Aggregated Storage
-```
-Active ads:       10M
-Average clicks/ad/day: 10  →  most ads sparse at minute level
-Aggregated rows at 1-min granularity (non-zero buckets):  ~100M rows/day
-Row size (ad_id, minute_ts, click_count, unique_users_hll): 100 bytes
-Daily aggregated: 100M × 100B = 10 GB/day
-Annual:           ~3.6 TB/year
-```
+**One sentence.** *Make the redirect dumb and fast; make the counting smart and asynchronous.*
 
-### Read Traffic (analytics queries)
-```
-Assume 100K advertisers, each issuing ~10 queries/day:
-  → 1M queries/day  ≈  12 QPS average
-Peak query load:    ~120 QPS  (well within ClickHouse/Druid range)
-```
+> [!IMPORTANT]
+> The redirect path has **no synchronous writes**. That one decision is the design. Everything else follows from it.
+
+### The Five Numbers That Matter
+
+| Number | Value | Why it matters |
+|---|---:|---|
+| Peak click rate | **10K/s** | Sizes the ingestion fleet and Kafka partitions |
+| Raw event size | **360 B** | Drives storage and Kafka retention |
+| Raw volume | **36 GB/day** | 13 TB/year before compression |
+| Data freshness | **~95 s** | The pipeline budget, not an assertion |
+| Query latency | **< 1 s P99** | Achieved by rollups, not by scanning raw clicks |
 
 ---
 
-## 3. Storage Strategy
+## The Big Picture
 
-### The Core Trade-off: OLTP vs OLAP
+```mermaid
+flowchart LR
+    U[User clicks ad] --> E[Edge + Click Ingestion]
+    E -->|302 in <20 ms| A[Advertiser page]
+    E -->|async click event| K[(Kafka)]
+    K --> F[Flink<br/>dedup + 1-min windows]
+    F --> C[(ClickHouse<br/>rollups)]
+    C --> Q[Query service]
+    Q --> D[Advertiser dashboard]
+```
 
-Ad click data has two fundamentally different access patterns:
+**Read it left to right.** The user is redirected before the event is counted. The counting pipeline is asynchronous and replayable.
 
-| Access Pattern | Characteristics | Best Fit |
-|----------------|-----------------|----------|
-| Click ingestion (writes) | High-volume, sequential, time-ordered | Kafka → append-only |
-| Analytics queries (reads) | Aggregations over time ranges, group-by ad_id | Columnar OLAP store |
+### Follow One Click
 
-Trying to serve both from a single RDBMS fails at this scale (10k writes/s + sub-second analytics across billions of rows). The architecture separates these concerns explicitly.
+| Time | What happens | Where |
+|---|---|---|
+| **T+0 ms** | User clicks the ad | Browser |
+| **T+5 ms** | Edge validates `ad_id`, `click_id`, and the redirect allowlist | CDN / ingestion |
+| **T+10 ms** | `302` returned; user is on the advertiser's page | Edge |
+| **T+50 ms** | Click event is published to Kafka | Ingestion → Kafka |
+| **T+30 s** | Watermark passes; the 1-minute window can close | Flink |
+| **T+60 s** | Window closes; aggregate is written to ClickHouse | Flink → ClickHouse |
+| **T+65 s** | ClickHouse merge makes the row queryable | ClickHouse |
+| **T+95 s** | Advertiser dashboard shows the click | Query service |
 
-### Storage Layer Decision Matrix
+> [!TIP]
+> If you can narrate this table from memory, you understand the architecture. The 95-second budget is the whole pipeline in one screen.
+
+### The Three Hard Problems
+
+| # | Problem | The naive answer | The principal answer |
+|---|---|---|---|
+| 1 | **Double counting** | "Use a Bloom filter" | Three layers: client `click_id`, Redis Bloom gate, Flink state backstop. Each layer has a different failure mode. |
+| 2 | **Late and out-of-order events** | "Use processing time" | Event time with a 30-second watermark, a side output for late data, and a documented drop threshold. |
+| 3 | **Fast queries over billions of rows** | "Index the raw table" | Pre-aggregated minute/hour/day rollups and query routing by time range. |
+
+> [!NOTE]
+> **Interview lens:** The interviewer is not testing whether you know Kafka or Flink. They are testing whether you can separate the **user-facing SLA** (redirect) from the **analytics SLA** (counting), and whether you can prove correctness at the boundary.
+
+### Checkpoint 1 — The 60-Second Test
+
+<details>
+<summary>Why does the redirect not wait for Kafka?</summary>
+
+Because the user-facing SLA is <20 ms P99, while Kafka, Flink, and ClickHouse add tens of seconds. Waiting for them would make the redirect as slow as the analytics pipeline. The event is published asynchronously; the redirect returns as soon as the edge has validated the click.
+
+</details>
+
+<details>
+<summary>What are the three deduplication layers, and which one is the correctness backstop?</summary>
+
+1. Client-generated UUIDv7 `click_id` — makes retries idempotent.
+2. Redis Bloom filter — a fast probabilistic gate.
+3. Flink keyed state with exactly-once checkpointing — the correctness backstop.
+
+The Bloom filter can produce false positives, so it cannot be the only layer.
+
+</details>
+
+<details>
+<summary>What is the one number that ties the whole design together?</summary>
+
+**~95 seconds** from click to queryable data. It is the sum of the Kafka publish, the 30-second watermark, the 60-second window, and the ClickHouse write/merge. If you change one stage, you can recompute the freshness budget.
+
+</details>
+
+---
+
+## Level 1 — The Math and the Choices
+
+> **Goal:** Understand what is being asked, what it costs, and why the storage layer is split in two.
+
+### 1.1 Requirements: Separate the Two SLAs
+
+| Type | Requirement | Target | Consequence |
+|---|---|---|---|
+| Functional | Redirect a click | `302` to the advertiser | The redirect path is the product |
+| Functional | Query click metrics | 1-minute granularity | The analytics path is the product |
+| Non-functional | Peak throughput | 10K clicks/s | Ingestion must scale horizontally |
+| Non-functional | Query latency | < 1 s P99 | Raw scans are not acceptable |
+| Non-functional | Durability | Zero loss after Kafka | Kafka retention is a correctness control |
+| Non-functional | Freshness | 1–2 minutes | Watermark + window + merge budget |
+| Non-functional | Idempotency | No double count | Three-layer dedup |
+
+**Out of scope:** ad targeting/serving, fraud detection, cross-device tracking, conversion tracking.
+
+> [!NOTE]
+> **Interview lens:** Say explicitly that the redirect SLA and the analytics SLA are different. Candidates who apply one latency target to the whole pipeline either make the redirect too slow or the analytics too lossy.
+
+### 1.2 The Arithmetic in 60 Seconds
+
+| Quantity | Calculation | Result |
+|---|---|---:|
+| Average clicks/s | 100M / 86,400 | **~1,157/s** |
+| Peak clicks/s | 10× average (stated) | **10K/s** |
+| Raw event size | 360 B uncompressed | **360 B** |
+| Raw storage/day | 100M × 360 B | **36 GB/day** |
+| Raw storage/year | 36 GB × 365 | **~13 TB/year** |
+| Kafka 7-day retention | 36 GB × 7 | **~252 GB** |
+| Aggregated rows/day | ~100M non-zero minute buckets | **100M rows** |
+| Aggregated storage/day | 100M × 100 B | **10 GB/day** |
+| Aggregated storage/year | 10 GB × 365 | **~3.6 TB/year** |
+| Query load | 100K advertisers × 10/day | **~12 QPS avg, ~120 peak** |
+
+<details>
+<summary>Show the full payload and storage math</summary>
+
+**Click event payload**
+
+```text
+click_id 16 B · ad_id 8 B · user_id 8 B · timestamp 8 B
+ip 16 B · user_agent 100 B · referrer 100 B · page_url 100 B
+────────────────────────────────────────────────────────
+Total ≈ 360 B uncompressed · ≈ 180 B compressed
+```
+
+**Raw storage**
+
+```text
+100M clicks/day × 360 B = 36 GB/day
+36 GB/day × 365       = 13.1 TB/year
+Kafka 7-day retention  = 252 GB
+S3 Parquet archive     = ~6.6 TB/year at 180 B/event
+                         (2–4 TB/year with columnar encoding)
+```
+
+**Aggregated storage**
+
+```text
+10M active ads × 10 clicks/ad/day = 100M clicks/day
+Most ads are sparse at minute granularity, so the row count is
+bounded by non-zero (ad_id, minute) buckets: ~100M rows/day.
+100M rows × 100 B = 10 GB/day = 3.6 TB/year.
+```
+
+</details>
+
+> [!TIP]
+> **Anchor:** 100M clicks/day is about **1,157 clicks/s** on average. The stated peak is **10×** that. Every capacity decision should be traced back to one of these two numbers.
+
+### 1.3 Why Two Databases?
+
+Ad click data has two access patterns that pull in opposite directions:
+
+| Access pattern | Shape | Best fit |
+|---|---|---|
+| Click ingestion | High-volume, append-only, time-ordered | Kafka → append-only log |
+| Analytics queries | Aggregations over time ranges, group by `ad_id` | Columnar OLAP store |
+
+A single RDBMS fails at **10K writes/s plus sub-second scans over billions of rows**. The design separates the write path from the read path and connects them with a replayable log.
 
 | Layer | Technology | Why |
-|-------|-----------|-----|
-| Event stream (ingestion buffer) | Apache Kafka | Durable, ordered, replayable, decouples writers from consumers |
-| Aggregated analytics store | ClickHouse | Columnar OLAP, sub-second queries at 100B+ row scale, native time-series aggregation |
-| Raw event archive | Amazon S3 + Parquet | Cheap cold storage, replayable for re-aggregation, auditing |
-| Deduplication index | Redis (Bloom Filter + exact set) | Sub-millisecond lookup, TTL-based expiry, memory-efficient |
-| Ad metadata | PostgreSQL | Low cardinality (10M ads), relational, ACID for ad CRUD |
+|---|---|---|
+| Event stream | **Kafka** | Durable, ordered, replayable; decouples ingestion from processing |
+| Aggregated store | **ClickHouse** | Columnar OLAP; sub-second aggregations at billions of rows |
+| Raw archive | **S3 + Parquet** | Cheap, replayable, auditable |
+| Dedup index | **Redis** (Bloom + exact set) | Sub-millisecond membership checks |
+| Ad metadata | **PostgreSQL** | Relational, ACID, low cardinality (10M ads) |
 
-### Data Model
+> [!WARNING]
+> Do not put the click event and the aggregate in the same database just because it is convenient. The write amplification and scan patterns are incompatible at this scale.
 
-**Kafka Topic: `ad-clicks-raw`**
+### Checkpoint 2 — The Math
+
+<details>
+<summary>Why is the aggregated row count ~100M/day rather than 10M ads × 1,440 minutes?</summary>
+
+Because most ads receive no clicks in most minutes. The row count is bounded by **non-zero** `(ad_id, minute)` buckets, which is approximately the number of clicks (100M/day) when clicks are sparse. If a few ads are extremely hot, the row count is lower than the click count because many clicks collapse into the same bucket.
+
+</details>
+
+<details>
+<summary>A candidate says "store raw clicks in ClickHouse and query them directly." What is the problem?</summary>
+
+At 100M clicks/day and a 90-day query window, that is 9B rows per scan. Even a columnar store will take seconds to tens of seconds, missing the <1 s P99 target. The fix is pre-aggregation into minute/hour/day rollups and routing queries to the coarsest table that satisfies the requested granularity.
+
+</details>
+
+---
+
+## Level 2 — The Design
+
+> **Goal:** Draw the write path and the read path, and know why each component is there.
+
+### 2.1 Detailed Architecture
+
+```mermaid
+flowchart TD
+    subgraph Client
+        U[User browser/app]
+    end
+
+    subgraph Ingestion
+        CDN[CDN / GeoDNS]
+        CIS[Click Ingestion Service<br/>stateless · 10 instances]
+    end
+
+    subgraph Bus
+        K[(Kafka<br/>ad-clicks-raw<br/>200 partitions · RF=3 · 7-day retention)]
+    end
+
+    subgraph Stream
+        F[Flink<br/>dedup + 1-min event-time windows]
+        R[(Redis<br/>Bloom + exact dedup)]
+    end
+
+    subgraph Storage
+        CH[(ClickHouse<br/>minute + hourly + daily rollups)]
+        S3[(S3<br/>Parquet archive)]
+    end
+
+    subgraph Query
+        QS[Query Service<br/>rollup routing + cache]
+        RC[(Redis query cache)]
+    end
+
+    U -->|click| CDN --> CIS
+    CIS -->|302| U
+    CIS -->|async event| K
+    K --> F
+    F <-->|dedup check| R
+    F -->|aggregate| CH
+    F -->|archive| S3
+    CH --> QS
+    QS <--> RC
+    QS --> D[Advertiser dashboard]
+```
+
+**Solid lines are the write path; the dashboard is the read path.** The redirect leaves the system at `CIS → U` and never touches Kafka, Flink, or ClickHouse synchronously.
+
+### 2.2 Write Path: Redirect First, Count Later
+
+| Step | What happens | Why | Latency |
+|---|---|---|---|
+| 1 | User clicks the ad | — | — |
+| 2 | Browser calls `GET /v1/click` at the nearest PoP | Keep the user close | — |
+| 3 | Ingestion validates `ad_id`, `click_id`, and the redirect allowlist | Prevent open redirects and bad events | ~2 ms |
+| 4 | Ingestion enriches with server timestamp, IP, geohash | Analytics dimensions | ~1 ms |
+| 5 | Event is enqueued to a bounded local buffer; a background sender publishes to Kafka | Do not block the redirect on Kafka | ~1 ms |
+| 6 | `302` returned to the advertiser URL | The user-facing SLA | **< 20 ms P99** |
+| 7 | Kafka persists with RF=3 | Durability and replay | ~50 ms async |
+| 8 | Flink dedups and aggregates in 1-minute event-time windows | Correct counting | seconds |
+| 9 | ClickHouse stores the aggregate; S3 stores the raw archive | Fast queries + audit | ~5 s |
+
+> [!IMPORTANT]
+> The redirect returns after **step 6**. Steps 7–9 are asynchronous. If Kafka is slow, the user still gets their redirect.
+
+### 2.3 Read Path: Route to the Right Rollup
+
+| Query range | Table | Why |
+|---|---|---|
+| ≤ 3 hours | Minute rollup | Freshness at 1-minute granularity |
+| ≤ 7 days | Hourly rollup | 24× fewer rows |
+| > 7 days | Daily rollup | 1,440× fewer rows than minute |
+
+The Query Service also caches responses in Redis: **30 seconds** for recent data, **5 minutes** for historical data.
+
+```text
+Advertiser → Query Service
+  → cache hit? return
+  → cache miss? choose rollup by range
+  → ClickHouse query
+  → cache + return
+```
+
+> [!TIP]
+> The rollup routing is the difference between **10 ms** and **30 seconds** for a "last 90 days" query. It is the single highest-leverage read-path decision.
+
+### 2.4 APIs
+
+#### Click endpoint
+
+```http
+GET /v1/click?ad_id=ad_9023871&click_id=01HX3K...&redirect=https://advertiser.example/landing
+```
+
+| Parameter | Required | Purpose |
+|---|---|---|
+| `ad_id` | Yes | Identifies the ad and its metadata |
+| `click_id` | Yes | UUIDv7 for idempotency |
+| `user_id` | No | Hashed/anonymized user identifier |
+| `redirect` | Yes | Destination; must match the ad's allowlist |
+
+**Response:** `302 Found` with `Location: <redirect>` and `X-Click-ID`.
+**Errors:** `400` missing parameters, `422` redirect not in the ad's allowlist.
+
+> [!CAUTION]
+> Never treat `redirect` as a free parameter. Look it up from the ad record in PostgreSQL using `ad_id`. A free redirect parameter is an open-redirect vulnerability.
+
+<details>
+<summary>Show the full analytics and batch API contracts</summary>
+
+**Analytics**
+
+```http
+GET /v1/ads/{ad_id}/metrics?from=2026-06-01T00:00:00Z&to=2026-06-01T01:00:00Z&granularity=1m
+```
+
 ```json
 {
-  "click_id":   "01HX3K...",   // UUIDv7 — time-sortable
-  "ad_id":      "ad_9023871",
-  "user_id":    "usr_4028234",
-  "timestamp":  1717804823441, // epoch ms
-  "ip":         "203.0.113.42",
-  "user_agent": "Mozilla/5.0...",
-  "referrer":   "https://news.example.com/article/123",
-  "page_url":   "https://app.example.com/home"
+  "ad_id": "ad_9023871",
+  "from": "2026-06-01T00:00:00Z",
+  "to": "2026-06-01T01:00:00Z",
+  "granularity": "1m",
+  "data_freshness_seconds": 45,
+  "buckets": [
+    {
+      "timestamp": "2026-06-01T00:00:00Z",
+      "click_count": 1420,
+      "unique_users_approx": 1389
+    }
+  ]
 }
 ```
-- Partitioned by `ad_id` hash — ensures all events for an ad land on the same partition, enabling ordered per-ad dedup within a window.
 
-**ClickHouse: `ad_click_metrics` (aggregated)**
+Errors: `400` invalid range, `403` ad not owned by the advertiser, `404` not found, `429` rate limited.
+
+**Batch**
+
+```http
+POST /v1/ads/metrics/batch
+{
+  "ad_ids": ["ad_1", "ad_2"],
+  "from": "2026-06-01T00:00:00Z",
+  "to": "2026-06-01T01:00:00Z",
+  "granularity": "1h"
+}
+```
+
+Maximum 100 `ad_id`s per request. The response is keyed by `ad_id`.
+
+</details>
+
+### Checkpoint 3 — The Design
+
+<details>
+<summary>Draw the write path from memory. Where is the first synchronous write?</summary>
+
+Browser → CDN → Click Ingestion → **302** → (async) Kafka → Flink → ClickHouse → S3.
+
+The first synchronous write is **not** on the redirect path. The redirect enqueues to a local buffer and returns. Kafka is the first durable write, and it happens asynchronously.
+
+</details>
+
+<details>
+<summary>Why partition Kafka by <code>ad_id</code>?</summary>
+
+It co-locates all events for one ad on the same partition, which enables ordered per-ad deduplication and simplifies Flink's keyed state. The cost is a hot partition when one ad goes viral; the follow-up section covers salting and backpressure.
+
+</details>
+
+<details>
+<summary>Why is the query cache TTL different for recent and historical data?</summary>
+
+Recent data is still changing as late events arrive, so a 30-second TTL bounds staleness. Historical data is stable, so a 5-minute TTL reduces load without a meaningful freshness cost.
+
+</details>
+
+---
+
+## Level 3 — The Deep Dives
+
+> **Goal:** Survive the follow-up questions. Each subsection is one of the three hard problems, plus the two operational questions interviewers ask next.
+
+### 3.1 Idempotency: Three Layers, One Guarantee
+
+```mermaid
+flowchart LR
+    A[Click] --> B{Client click_id<br/>UUIDv7}
+    B -->|retry| B
+    B --> C{Redis Bloom<br/>1-hour window}
+    C -->|probably duplicate| X[Drop]
+    C -->|probably new| D{Flink keyed state<br/>exactly-once}
+    D -->|duplicate| X
+    D -->|new| E[Aggregate]
+```
+
+| Layer | Mechanism | Catches | Cost | Failure mode |
+|---|---|---|---|---|
+| 1. Client | UUIDv7 `click_id` | Retries, double-submits | ~0 | Client omits or regenerates the ID |
+| 2. Redis | Bloom filter, 0.01% FPR | Duplicate storms at the edge | ~86 MB per hour at 10K/s | False positives drop real clicks |
+| 3. Flink | Keyed state + checkpointing | Everything the Bloom filter misses | ~1.8 GB per TaskManager per hour | State grows with the dedup window |
+
+**Bloom filter sizing:**
+
+```text
+At 0.01% FPR, a Bloom filter needs ~19.2 bits per element.
+10K clicks/s × 3,600 s = 36M elements/hour
+36M × 19.2 bits ≈ 691 Mbit ≈ 86 MB per hour
+Sizing for a full day (100M) ≈ 240 MB
+```
+
+**Flink state sizing:**
+
+```text
+1-hour window at 10K clicks/s = 36M entries
+36M × ~50 B = 1.8 GB per TaskManager
+RocksDB is disk-backed, so this is manageable; reduce the window
+to 10 minutes if state becomes the bottleneck.
+```
+
+> [!WARNING]
+> A Bloom filter is a **fast gate**, not a correctness mechanism. At 0.01% FPR and 100M clicks/day, it can drop **~10K real clicks/day**. If billing accuracy is non-negotiable, use a lower FPR, an exact set for the billing path, or accept the loss explicitly in the contract.
+
+> [!NOTE]
+> **Correctness nuance:** Flink's exactly-once guarantee covers Kafka consumption and Flink state. The ClickHouse sink must still be idempotent. Use a deterministic window ID plus `ReplacingMergeTree`/`FINAL`, or a staging table plus atomic partition swap. Do not assume `AggregatingMergeTree` deduplicates raw inserts for you.
+
+### 3.2 Event Time: Why Processing Time Lies
+
+A click that happened at 12:00:59 but reached Flink at 12:01:03 belongs to the **12:00 minute**, not the 12:01 minute. Processing time would put it in the wrong bucket and make the advertiser's bill wrong.
+
+| Concept | Definition | Why it matters |
+|---|---|---|
+| Event time | When the click happened | Correct attribution and billing |
+| Processing time | When Flink saw the event | Wrong bucket during lag or retries |
+| Watermark | A bound on how late events can be | Lets windows close without waiting forever |
+| Allowed lateness | 30 seconds | Covers normal network jitter |
+| Side output | 30–300 seconds late | Corrected with a compensating upsert |
+| Drop threshold | > 300 seconds | Treated as anomaly or attack; archived for audit |
+
+**Flink topology:**
+
+```text
+Kafka source
+  → keyBy(ad_id)
+  → TumblingEventTimeWindow(1 minute)
+  → aggregate(count, HyperLogLog for unique users)
+  → ClickHouse sink
+  → S3 Parquet sink
+```
+
+> [!TIP]
+> **Mnemonic:** *Event time is when the money was earned. Processing time is when the accountant saw the receipt.* Advertisers pay for the former.
+
+### 3.3 ClickHouse: Why This Store, and How to Query It
+
+| Criterion | ClickHouse | Druid | BigQuery |
+|---|---|---|---|
+| Ingestion latency | ~1 s | ~1 s | ~60 s |
+| Query latency (10B rows) | Sub-second | Sub-second | 2–10 s |
+| Operational complexity | Medium | High | Low (managed) |
+| Cost model | Self-hosted, predictable | Self-hosted, memory-heavy | Per-query, expensive at scale |
+| Materialized views | Native, auto-updated | Native | Scheduled |
+| **Verdict** | **Best fit** | Second choice | Poor fit for the freshness SLA |
+
+**Schema:**
+
 ```sql
 CREATE TABLE ad_click_metrics (
     ad_id         UInt64,
-    minute_bucket DateTime,           -- truncated to 1-minute floor
-    click_count   UInt64,
-    unique_users  AggregateFunction(uniq, UInt64),  -- HyperLogLog sketch
+    minute_bucket DateTime,
+    click_count   SimpleAggregateFunction(sum, UInt64),
+    unique_users  AggregateFunction(uniq, UInt64),
     date          Date MATERIALIZED toDate(minute_bucket)
 )
 ENGINE = AggregatingMergeTree()
@@ -142,443 +513,387 @@ PARTITION BY date
 ORDER BY (ad_id, minute_bucket);
 ```
 
-**ClickHouse: Materialized rollup views**
-```sql
--- Hourly rollup (auto-updated by ClickHouse)
-CREATE MATERIALIZED VIEW ad_click_metrics_hourly ...
--- Daily rollup
-CREATE MATERIALIZED VIEW ad_click_metrics_daily ...
-```
+**Query routing:**
 
-Rollup views are the key to sub-second queries over multi-month time ranges — avoid full scans of the minute-level table.
-
----
-
-## 4. High-Level Design
-
-### Architecture Diagram
-
-```mermaid
-graph TD
-    subgraph Client
-        U[User Browser/App]
-    end
-
-    subgraph Ingestion Layer
-        CDN[CDN / GeoDNS]
-        CIS[Click Ingestion Service<br/>stateless, horizontally scaled]
-    end
-
-    subgraph Message Bus
-        K[(Apache Kafka<br/>ad-clicks-raw topic<br/>RF=3, 7-day retention)]
-    end
-
-    subgraph Stream Processing
-        F[Apache Flink<br/>Dedup + Aggregation<br/>1-min tumbling windows]
-        R[(Redis Cluster<br/>Bloom Filter<br/>Exact Dedup Window)]
-    end
-
-    subgraph Storage
-        CH[(ClickHouse Cluster<br/>Aggregated Metrics<br/>Materialized Views)]
-        S3[(Amazon S3<br/>Raw Parquet Archive)]
-    end
-
-    subgraph Query Layer
-        QS[Query Service<br/>tiered cache + rollup routing]
-        RC[(Redis Query Cache<br/>TTL: 30s for recent,<br/>5min for historical)]
-    end
-
-    subgraph Consumers
-        AD[Advertiser Dashboard API]
-        ADV[Advertiser]
-        AW[Advertiser Website]
-    end
-
-    U -->|click| CDN
-    CDN --> CIS
-    CIS -->|302 Redirect| U
-    U -->|follows redirect| AW
-    CIS -->|publish click_event| K
-    K --> F
-    F <-->|dedup check| R
-    F -->|upsert aggregates| CH
-    F -->|batch flush| S3
-    CH --> QS
-    QS <--> RC
-    QS --> AD
-    AD --> ADV
-```
-
-### Request Flows
-
-#### Click Flow (Write Path)
-```
-1. User clicks ad on publisher page
-2. Browser sends GET /click?ad_id=X&user_id=Y&click_id=<client-generated-uuid>
-   to nearest CDN PoP → routes to Click Ingestion Service
-3. Click Ingestion Service:
-   a. Validates required fields (ad_id, click_id)
-   b. Enriches event (server timestamp, IP, geohash)
-   c. Publishes to Kafka topic `ad-clicks-raw` [async, fire-and-forget after ACK]
-   d. Returns HTTP 302 → advertiser URL  [P99 < 20ms — user UX is the SLA here]
-4. Kafka persists event with replication factor 3 (durable)
-5. Flink consumer group reads from Kafka:
-   a. Deduplication check (see §6)
-   b. Aggregates into 1-minute tumbling windows by ad_id
-   c. On window close: upserts to ClickHouse, archives to S3
-6. ClickHouse merges AggregatingMergeTree parts in background
-```
-
-#### Query Flow (Read Path)
-```
-1. Advertiser calls GET /metrics?ad_id=X&from=T1&to=T2&granularity=1h
-2. Query Service:
-   a. Check Redis query cache (key = hash of params, TTL: 30s if T2 < now-2min)
-   b. Cache miss → route to appropriate rollup table based on time range:
-      - ≤ 3 hours: minute-level table
-      - ≤ 7 days:  hourly rollup
-      - > 7 days:  daily rollup
-   c. Execute ClickHouse query, return response
-   d. Populate cache
-3. Return JSON metrics response
-```
-
----
-
-## 5. API Contracts
-
-### Click Endpoint
-
-```
-GET /v1/click
-
-Query Parameters:
-  ad_id     (required) string   — the ad identifier
-  click_id  (required) string   — UUIDv7, client-generated for idempotency
-  user_id   (optional) string   — hashed/anonymized user identifier
-  redirect  (required) string   — advertiser destination URL (validated allowlist)
-
-Response:
-  HTTP 302  Location: <redirect>
-  X-Click-ID: <server_confirmed_click_id>
-
-Error responses:
-  400  Missing required parameters
-  422  Redirect URL not in allowlist for this ad_id
-```
-
-**Design note:** The redirect URL is not a free parameter — it is looked up from the ad record (stored in PostgreSQL) using `ad_id` to prevent open redirect abuse.
-
-### Analytics Query Endpoint
-
-```
-GET /v1/ads/{ad_id}/metrics
-
-Path Parameters:
-  ad_id   string  — advertiser's ad identifier
-
-Query Parameters:
-  from          (required) ISO8601 timestamp
-  to            (required) ISO8601 timestamp
-  granularity   (optional) enum: 1m | 1h | 1d  (default: auto based on range)
-
-Response 200:
-{
-  "ad_id": "ad_9023871",
-  "from": "2024-06-01T00:00:00Z",
-  "to":   "2024-06-01T01:00:00Z",
-  "granularity": "1m",
-  "data_freshness_seconds": 45,
-  "buckets": [
-    {
-      "timestamp": "2024-06-01T00:00:00Z",
-      "click_count": 1420,
-      "unique_users_approx": 1389
-    },
-    ...
-  ]
-}
-
-Error responses:
-  400  Invalid time range (to < from, range > 1 year)
-  403  Ad does not belong to authenticated advertiser
-  404  Ad not found
-  429  Rate limit exceeded
-```
-
-### Batch Metrics Endpoint
-
-```
-POST /v1/ads/metrics/batch
-
-Body:
-{
-  "ad_ids": ["ad_1", "ad_2", ...],  // max 100
-  "from": "...",
-  "to": "...",
-  "granularity": "1h"
-}
-
-Response: same structure as single, keyed by ad_id
-```
-
----
-
-## 6. Detail Deep Dives
-
-### 6.1 Idempotency — The Hard Problem
-
-Double-counting clicks is a correctness bug that erodes advertiser trust. Three deduplication layers:
-
-#### Layer 1: Client-Side Click ID
-- The ad creative (JS pixel or server-side tag) generates a `click_id = UUIDv7()` before the redirect request.
-- UUIDv7 is time-sortable, which matters for Kafka partition ordering.
-- Retried requests carry the same `click_id`.
-
-#### Layer 2: Redis Bloom Filter (Click Ingestion Service)
-- Before publishing to Kafka, the Click Ingestion Service checks a Redis Bloom Filter.
-- **False positive rate:** 0.01% → acceptable (drops a tiny fraction of real clicks, but prevents clear duplicate storms).
-- **Memory:** 100M clicks/day at 0.01% FPR ≈ 240 MB — fits in a single Redis node.
-- **TTL:** 1-hour sliding window (sufficient for retry dedup; most bot retries are within seconds).
-
-```
-click_id → BF.ADD clicks:window:<current_minute> <click_id>
-             if already exists → drop (duplicate)
-```
-
-#### Layer 3: Flink Exactly-Once with State Backend (Stream Processor)
-
-The Bloom Filter has false positives. Flink provides the backstop:
-- **Exactly-once semantics** via Kafka transactional producer + Flink checkpointing to S3.
-- Flink maintains a keyed state: `(click_id → bool)` in RocksDB state backend with a 1-hour TTL.
-- Window closes trigger a transactional write to ClickHouse.
-- If Flink restarts, it replays from the last checkpoint — Kafka's `at-least-once` delivery + Flink state dedup = `exactly-once` downstream.
-
-```
-trade-off: State backend size grows with dedup window.
-1-hour window at 10k clicks/s = 36M entries × ~50 bytes = 1.8 GB per Flink TaskManager.
-Manageable with RocksDB (disk-backed) or by reducing dedup window to 10 minutes.
-```
-
-### 6.2 Stream Aggregation — Flink Window Design
-
-```
-Flink Job Topology:
-  Kafka Source
-    → keyBy(ad_id)
-    → TumblingEventTimeWindow(1 minute)
-    → Aggregate(count, HyperLogLog for unique users)
-    → Sink: ClickHouse (JDBC or HTTP bulk insert)
-    → Sink: S3 (Parquet, partitioned by date/hour)
-```
-
-**Event Time vs Processing Time:**
-- Use **event time** (timestamp in the click event), not processing time.
-- Reason: network delays and Kafka consumer lag can cause late arrivals. Processing time would misattribute clicks to wrong minute buckets.
-- **Watermark strategy:** Allow up to 30-second lateness. Events arriving after watermark are emitted to a side output for correction (late data merge).
-
-**Late Data Handling:**
-```
-If event arrives 30–300 seconds late:
-  → Side output "late-arrivals" topic
-  → Separate Flink job processes late-arrivals
-  → Issues compensating upsert to ClickHouse (AggregatingMergeTree handles this)
-If event arrives > 300 seconds late:
-  → Dropped (acceptable: this is network anomaly / attack)
-  → Logged to S3 dead-letter bucket for audit
-```
-
-### 6.3 ClickHouse Query Optimization
-
-**Why ClickHouse over Druid / BigQuery for this use case:**
-
-| Criterion | ClickHouse | Apache Druid | BigQuery |
-|-----------|-----------|-------------|---------|
-| Ingestion latency | ~1s (streaming via Kafka engine) | ~1s (Kafka indexing) | ~60s (streaming) |
-| Query latency (10B rows) | Sub-second | Sub-second | 2–10s |
-| Operational complexity | Medium | High (many components) | Low (managed) |
-| Cost model | Self-hosted, predictable | Self-hosted, high memory | Per-query, expensive at scale |
-| Materialized views | Native, auto-updated | Native | Requires scheduling |
-| **Verdict** | **Best fit** | Second choice | Poor fit for freshness SLA |
-
-**Query Routing Logic in Query Service:**
 ```python
 def route_query(from_ts, to_ts, granularity):
-    range_hours = (to_ts - from_ts).hours
-    if granularity == "1m" or range_hours <= 3:
-        return "ad_click_metrics"           # minute table
-    elif granularity == "1h" or range_hours <= 168:  # 7 days
-        return "ad_click_metrics_hourly"    # hourly MV
-    else:
-        return "ad_click_metrics_daily"     # daily MV
+    hours = (to_ts - from_ts).hours
+    if granularity == "1m" or hours <= 3:
+        return "ad_click_metrics"            # minute table
+    if granularity == "1h" or hours <= 168:  # 7 days
+        return "ad_click_metrics_hourly"     # hourly rollup
+    return "ad_click_metrics_daily"          # daily rollup
 ```
 
-**Pre-computed materialized views eliminate full table scans for all common query patterns.** An advertiser querying "last 30 days" hits the daily rollup table: 10M ads × 30 days = 300M rows, but indexed by `(ad_id, date)` so a single ad query scans 30 rows — microseconds.
+A 30-day query for one ad scans **30 rows** in the daily rollup, not 43,200 rows in the minute table.
 
-### 6.4 Data Freshness — Meeting the "As Realtime As Possible" SLA
+> [!IMPORTANT]
+> The rollup is not an optimization detail. It is the reason the <1 s P99 target is achievable at all.
 
-The pipeline latency budget:
-```
-Click event generated:          T+0
-Kafka publish (CIS → Kafka):    T+50ms
-Flink watermark delay:          T+30s   (allows late arrivals)
-Flink window tumble period:     T+60s   (1-minute windows close every 60s)
-ClickHouse write + merge:       T+5s    (async background merge)
-─────────────────────────────────────────
-Data queryable by advertiser:   T+95s   ≈ 1.5 minutes
-```
+### 3.4 Freshness: The 95-Second Budget
 
-This meets a practical "near real-time" SLA. To go lower (sub-minute), you would need:
-- Reduce watermark lateness to 5s (risk: lose 10–15% late events)
-- Use session windows instead of tumbling windows
-- Stream directly into ClickHouse via Kafka table engine (bypass Flink window close delay)
+| Stage | Contribution |
+|---|---:|
+| Click → Kafka publish | 50 ms |
+| Watermark wait | 30 s |
+| 1-minute tumbling window | 60 s |
+| ClickHouse write + merge | 5 s |
+| **Total** | **~95 s** |
 
-The 1.5-minute delay is the right default trade-off: it captures virtually all late events while giving advertisers actionable data well within a 5-minute threshold.
+To go faster, you must pay one of three costs:
 
-### 6.5 Scaling the Click Ingestion Service
+| Option | Freshness | Cost |
+|---|---|---|
+| Reduce watermark to 5 s | ~70 s | Lose 10–15% of late events |
+| Session windows | ~30 s | More complex state and triggering |
+| Kafka → ClickHouse directly | ~10 s | Bypass Flink dedup; need another correctness layer |
 
-The Click Ingestion Service is the entry point for 10k clicks/second. It must be:
-- **Stateless** — all dedup state is in Redis, not in-process
-- **Horizontally scalable** — add instances behind a load balancer
-- **Fast** — the dominant latency cost is the 302 redirect, not the Kafka publish
+> [!NOTE]
+> **Interview lens:** A 95-second budget is defensible because it captures virtually all late events while staying well inside a 5-minute advertiser expectation. If the interviewer asks for sub-minute freshness, explain the trade rather than asserting a smaller number.
 
-**Sizing:**
-```
-10,000 clicks/second
-Each request: ~5ms to validate + enrich + publish to Kafka (async ACK)
-Per-instance throughput (200 goroutines/instance): ~2,000 req/s
-Instances needed at peak: 5
+### 3.5 Scaling the Ingestion Service
+
+```text
+10,000 clicks/s
+Each request: ~5 ms to validate + enrich + enqueue
+Per instance: 200 goroutines × (1,000 ms / 5 ms) = ~2,000 req/s
+Instances needed: 10,000 / 2,000 = 5
 With 2× headroom: 10 instances
 ```
 
-The Kafka publish is async (fire-and-forget after Kafka ACK). The 302 redirect does not wait for downstream processing — this is what gives us < 20ms P99 redirect latency.
+The service is stateless: all dedup state is in Redis, not in-process. Add instances behind a load balancer.
 
-**What happens if Kafka is slow?**
-- The Click Ingestion Service uses a local in-memory buffer (bounded queue, size 50k) as a back-pressure mechanism.
-- If the buffer fills, we return 202 Accepted and drop the Kafka publish (graceful degradation — we choose redirect latency over guaranteed delivery for the < 0.01% overflow case).
-- Alert fires when buffer utilization > 60%.
+**When Kafka is slow:**
 
----
+- The ingestion service uses a bounded in-memory queue (50K events).
+- If the queue fills, the redirect still returns `302`; the analytics event is dropped and a counter increments.
+- An alert fires at 60% utilization.
+- This is a deliberate trade: **redirect latency over analytics completeness** for the overflow case.
 
-## 7. Evaluate — Bottlenecks & Failure Modes
+> [!WARNING]
+> This design is **not zero-loss at the edge**. It is zero-loss after Kafka. If the business requires billing-grade zero loss, replace the in-memory queue with a local WAL or publish synchronously with a bounded timeout — and accept the latency cost.
 
-### Bottleneck Analysis
+### Checkpoint 4 — The Deep Dives
 
-| Component | Bottleneck | Mitigation |
-|-----------|-----------|-----------|
-| Click Ingestion Service | CPU-bound at 10k/s per instance | Stateless — scale horizontally; Go/Rust for high throughput |
-| Kafka | Partition count limits parallelism | Partition by `ad_id % N` (N=200 partitions); scale brokers |
-| Flink dedup state | RocksDB state grows unbounded | TTL on dedup state (1h); compact RocksDB regularly |
-| ClickHouse writes | MergeTree part merges cause write amplification | Use `Buffer` table engine as ingestion buffer; batch inserts |
-| Redis Bloom Filter | Memory grows with click volume | Per-minute bloom filters with 10-min expiry window |
-| Query Service | Hot ads generate repeated identical queries | Redis query cache with short TTL (30s for recent data) |
+<details>
+<summary>Why can't the Bloom filter be the only dedup layer?</summary>
 
-### Failure Mode Analysis
+Because it has false positives: it can classify a new click as a duplicate and drop it. At 0.01% FPR and 100M clicks/day, that is ~10K real clicks/day. The Flink state layer is the exact backstop; the Bloom filter is only a fast gate.
 
-| Failure | Impact | Detection | Recovery |
-|---------|--------|-----------|---------|
-| Click Ingestion Service instance dies | Partial traffic loss during LB failover (~1s) | Health check, ALB 504 rate | LB routes to healthy instances in < 1s |
-| Kafka broker dies | No data loss (RF=3); consumers pause | Consumer lag alert | Kafka leader election < 30s; consumers auto-resume |
-| Flink job crashes | Aggregation pauses; no data loss | Job health metric, lag grows | Flink restarts from last checkpoint (< 2min); replays from Kafka |
-| ClickHouse node dies | Read queries degrade | Replica health alert | Queries route to replica; dead node replaced |
-| Redis dies | Bloom filter dedup disabled | Redis connection errors | Fall back to Flink state-only dedup; accept brief dedup gap |
-| S3 unavailable | Raw archive pauses | S3 error rate | Flink buffers to local disk (bounded); retries with backoff |
+</details>
 
-### Data Loss Scenario: Worst Case
+<details>
+<summary>What happens to a click that arrives 4 minutes late?</summary>
 
-**Scenario:** Flink job crashes with no checkpoint, Kafka retention is 7 days.  
-**Recovery:** Flink restarts from Kafka offset 0 (beginning), replays all 7 days of events, rebuilds all aggregates. This is a recovery operation (hours), but **zero data loss**. This is why Kafka retention > checkpoint interval is the critical invariant to maintain.
+It is beyond the 300-second drop threshold. It is not aggregated; it is written to the S3 dead-letter bucket for audit. The advertiser's count is therefore slightly low, which is an accepted trade-off for bounded state and predictable freshness.
+
+</details>
+
+<details>
+<summary>Why does the ClickHouse sink need to be idempotent if Flink is exactly-once?</summary>
+
+Flink's exactly-once guarantee covers its own state and Kafka offsets. A sink write can still be retried after a failure, so the sink must tolerate duplicate writes. A deterministic window ID plus a replacing/merging strategy, or an atomic partition swap, provides that idempotence.
+
+</details>
 
 ---
 
-## 8. Distinctive Features
+## Failure Modes: What the User Sees
 
-### Why This Design Stands Out at Principal Engineer Bar
+| Failure | Impact | Detection | Recovery | User sees |
+|---|---|---|---|---|
+| Ingestion instance dies | Partial traffic loss during LB failover (~1 s) | Health check, 504 rate | LB routes to healthy instances | Brief redirect errors |
+| Kafka broker dies | No data loss (RF=3); consumers pause | Consumer lag | Leader election <30 s; auto-resume | No visible impact |
+| Flink job crashes | Aggregation pauses; no data loss | Job health, lag | Restart from checkpoint (<2 min); replay | Dashboard slightly stale |
+| ClickHouse node dies | Read queries degrade | Replica health | Route to replica; replace node | Slower dashboard |
+| Redis dies | Bloom dedup disabled | Connection errors | Fall back to Flink state-only dedup | Brief dedup gap |
+| S3 unavailable | Raw archive pauses | S3 error rate | Buffer to local disk; retry | No visible impact |
+| Kafka retention < checkpoint interval | Replay impossible after a long outage | Retention vs checkpoint age | Restore from S3 archive; rebuild | Potentially lost counts |
 
-**1. Lambda-less Pipeline (no dual write complexity)**  
-Many click aggregator designs propose a Lambda architecture: a real-time stream layer (Flink) + a batch layer (Spark on S3) that periodically corrects the stream layer. This doubles operational complexity.
+**Worst case:** Flink crashes with no usable checkpoint. Kafka retains 7 days. Flink restarts from offset 0 and replays all 7 days, rebuilding aggregates. Recovery takes hours, but **no data is lost** — provided Kafka retention exceeds the checkpoint interval. That invariant is non-negotiable.
 
-This design avoids Lambda by using:
-- Event-time processing with generous watermarks (captures late arrivals)
-- Late-data side outputs with compensating upserts to ClickHouse
-- `AggregatingMergeTree` in ClickHouse handles out-of-order upserts natively
-
-The S3 archive is a pure audit/replay mechanism, not a batch correction layer.
-
-**2. Three-Layer Deduplication**  
-Most designs address idempotency with a single mechanism. This design uses three layers with different trade-off profiles: client-side (prevents most retries), Bloom Filter (fast probabilistic gate), Flink exactly-once state (guaranteed correctness). Each layer has a defined failure mode — the system degrades gracefully rather than catastrophically.
-
-**3. Tiered Query Routing**  
-Rather than querying the raw minute table for all time ranges (a common design mistake), the Query Service routes to pre-aggregated rollup tables based on the query range. This is the difference between 10ms and 30s for a "last 90 days" query.
-
-**4. Back-of-Envelope Validates Architecture**  
-The 1.5-minute data freshness latency is derived from the pipeline components, not asserted. This lets us reason about trade-offs: want 30-second freshness? Here is what breaks and what it costs.
+> [!WARNING]
+> The most dangerous failure is silent: Kafka retention expires before the checkpoint is usable. Then the replay path is gone. Alert on `retention_hours - checkpoint_age_hours < 24`.
 
 ---
 
-## 9. Follow-Up Interviewer Questions
+## At 10× Scale
 
-These are the questions a principal engineer interviewer will ask. Know the answers.
+At 100K clicks/s and 1B clicks/day:
 
-### Q1: How would you handle a "thundering herd" when a viral ad gets 1000× normal click rate?
+| Bottleneck | Symptom | Fix |
+|---|---|---|
+| Hot ad partition | One Kafka partition lags; Flink backpressure | Salt the partition key; aggregate in two stages |
+| Flink dedup state | RocksDB grows to ~18 GB per TM per hour | Shorten the window; tiered dedup (Bloom + exact for billing only) |
+| ClickHouse merges | Write amplification; query latency rises | Shard by `ad_id`; batch inserts; pre-aggregate harder |
+| Redis Bloom memory | ~860 MB/hour at 0.01% FPR | Per-minute filters with short TTL; lower FPR only for billing |
+| Query service | Hot ads create repeated identical queries | Longer cache TTL for stable ranges; per-ad cache keys |
+| Kafka partitions | 200 partitions may not absorb 100K/s | Increase to 1,000–2,000 partitions; scale brokers |
 
-**Answer:**  
-The Kafka partition for that `ad_id` becomes a hot partition. Solutions:
-- **Short-term:** Add a random salt suffix to `click_id` for partitioning (still dedup by `click_id` in Flink state), distributing the hot ad across multiple partitions.
-- **Flink backpressure:** Flink auto-throttles from the source when downstream is slow. The Kafka consumer group simply pauses on that partition — click data is buffered in Kafka, not lost.
-- **ClickHouse:** The `AggregatingMergeTree` handles high write rates via its async merge tree — no hot-spot issue at query time since queries are indexed by `(ad_id, minute_bucket)`.
-
-### Q2: An advertiser says their click counts are wrong. How do you debug it?
-
-**Answer:** 3-layer audit trail:
-1. **Kafka raw topic** — pull raw events for the time window and ad_id. Count raw events.
-2. **Flink dedup log** — check how many events were dropped by each dedup layer (Bloom Filter drops vs Flink state drops).
-3. **ClickHouse minute table** — compare aggregated count against raw Kafka count.
-
-If Kafka count > ClickHouse count: deduplication over-dropped (Bloom Filter false positives or Flink state incorrect). Replay from Kafka raw events, bypassing dedup, to recompute the correct aggregate. ClickHouse upsert corrects the stored value.
-
-### Q3: How would you extend this for real-time bidding (RTB) budget pacing?
-
-**Answer:** Budget pacing requires knowing spend in near-real-time to prevent overspend. The current pipeline's 1.5-minute latency is too slow for a $100/day budget that could exhaust in 2 minutes.
-
-Extension:
-- Add a dedicated **Pacing Flink job** that reads the same Kafka topic but maintains per-ad running counters in memory (not just 1-min windows) — sub-second updates.
-- Expose a **Budget Check Service** backed by Redis counters (Flink increments via Lua scripts, atomically).
-- Click Ingestion Service checks budget before accepting the click: if remaining budget = 0, return 204 No Content (click dropped, no redirect).
-
-This is a separate subsystem with its own consistency requirements (eventual is okay — slight overspend is acceptable in most RTB contracts).
+> [!IMPORTANT]
+> At 10×, the first bottleneck is **not** ClickHouse. It is the hot ad partition and the Flink dedup state. Principal candidates name the first bottleneck before the interviewer does.
 
 ---
 
-## Architecture Summary Card
+## Common Mistakes
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    AD CLICK AGGREGATOR                       │
-│                                                             │
-│  WRITE PATH                                                 │
-│  Browser → CDN → Click Ingestion (10 instances)             │
-│         → Kafka (200 partitions, RF=3)                      │
-│         → Flink (dedup + 1-min tumbling windows)            │
-│         → ClickHouse (AggregatingMergeTree)                 │
-│         → S3 (raw Parquet archive)                          │
-│                                                             │
-│  READ PATH                                                  │
-│  Advertiser → Query Service → Redis Cache (30s TTL)         │
-│                             → ClickHouse rollup tables      │
-│                                                             │
-│  DEDUP LAYERS                                               │
-│  1. Client-generated UUIDv7 click_id                        │
-│  2. Redis Bloom Filter (1-hour window, 0.01% FPR)           │
-│  3. Flink exactly-once (RocksDB state, 1-hour TTL)          │
-│                                                             │
-│  KEY NUMBERS                                                │
-│  Redirect latency:    < 20ms P99                            │
-│  Data freshness:      ~90 seconds                           │
-│  Query latency:       < 1s P99 (via rollup routing)         │
-│  Durability:          Zero loss (Kafka RF=3 + replay)       │
-└─────────────────────────────────────────────────────────────┘
-```
+| Mistake | Why it fails | Fix |
+|---|---|---|
+| Partition Kafka by `click_id` | Destroys per-ad ordering and dedup locality | Partition by `ad_id` hash; salt only for hot ads |
+| Use processing time | Misattributes late clicks to the wrong minute | Event time + watermark + side output |
+| Query the minute table for 90 days | Scans billions of rows; misses <1 s | Route to daily rollup |
+| One dedup layer | Bloom false positives or unbounded state | Three layers with different failure modes |
+| Synchronous Kafka publish | Redirect waits on the bus; P99 blows up | Async enqueue + background sender |
+| Trust the `redirect` parameter | Open redirect vulnerability | Look up the destination from the ad record |
+| Assume `AggregatingMergeTree` dedups | Duplicate inserts double-count | Idempotent sink: deterministic window ID + replacing/merge |
+| Claim zero loss while dropping at the edge | Contradictory SLA | State the boundary: zero loss after Kafka, lossy at the edge unless WAL |
+
+---
+
+## Decision Log
+
+| Decision | Alternative | Why | Reverse if |
+|---|---|---|---|
+| Async Kafka publish | Synchronous publish | Protects the <20 ms redirect | Billing requires zero edge loss; add WAL |
+| Partition by `ad_id` | Partition by `click_id` | Per-ad ordering and dedup locality | Hot partitions dominate; salt the key |
+| Event time + 30 s watermark | Processing time | Correct attribution | Late data is negligible and simplicity wins |
+| ClickHouse | Druid / BigQuery | Sub-second queries, native rollups, predictable cost | Managed ops outweigh cost; BigQuery |
+| 1-minute windows | 10-second windows | 95 s freshness is enough | Advertiser needs sub-minute pacing |
+| Bloom + Flink state | Exact set only | Memory-efficient at 10K/s | Billing accuracy demands exactness |
+| 7-day Kafka retention | 24-hour retention | Replay after a long outage | Storage cost dominates; archive to S3 |
+
+---
+
+## The 45-Minute Whiteboard Drill
+
+| Minutes | What to do | What the interviewer is watching |
+|---|---|---|
+| 0–5 | Clarify requirements and scale | Do you separate redirect and analytics SLAs? |
+| 5–10 | Estimate QPS, storage, freshness | Can you do back-of-envelope math? |
+| 10–20 | Draw the write path and read path | Is the redirect path synchronous? |
+| 20–30 | Deep dive: dedup | Do you know the failure mode of each layer? |
+| 30–38 | Deep dive: event time and rollups | Can you handle late data and fast queries? |
+| 38–43 | Failure modes and 10× scale | Do you know what breaks first? |
+| 43–45 | Summarize and state trade-offs | Can you compress the design into one minute? |
+
+**Rubric (1–4):**
+
+| Dimension | 1 | 3 | 4 |
+|---|---|---|---|
+| Requirements | Misses scale | States QPS and SLAs | Separates redirect vs analytics, names out-of-scope |
+| Design | Boxes without flows | Correct write/read paths | Explains why each component exists |
+| Depth | One dedup layer | Three layers | Names each layer's failure mode and cost |
+| Communication | Jumps to tools | Structured | Leads with the key insight and returns to it |
+
+<details>
+<summary>Show the model whiteboard outline</summary>
+
+1. **Frame:** "Two SLAs: redirect <20 ms, analytics ~95 s. I will optimize the redirect first and make counting asynchronous."
+2. **Scale:** 100M/day ≈ 1,157/s average, 10K/s peak. 36 GB/day raw, 10 GB/day aggregated.
+3. **Write path:** Browser → CDN → ingestion → 302; async Kafka → Flink → ClickHouse → S3.
+4. **Read path:** Query service → Redis cache → minute/hour/day rollup by range.
+5. **Dedup:** client UUIDv7 → Redis Bloom → Flink state. Name the false-positive and state-size costs.
+6. **Event time:** 30 s watermark; 30–300 s side output; >300 s dead-letter.
+7. **Failure:** Kafka RF=3; Flink checkpoint; replay from Kafka; retention > checkpoint.
+8. **10×:** hot partition, dedup state, ClickHouse merges; fix in that order.
+9. **Close:** "Redirect fast, count asynchronously, dedup in layers, query rollups."
+
+</details>
+
+---
+
+## Interview Simulator
+
+Answer each question out loud before opening the model answer. The goal is not to memorize the text; it is to practice the structure.
+
+### Q1. A viral ad gets 1,000× its normal click rate. What breaks first, and what do you do?
+
+<details>
+<summary>Model answer</summary>
+
+The Kafka partition for that `ad_id` becomes hot, and Flink backpressure follows. Short term: salt the partition key with a random suffix so the hot ad spreads across partitions, while dedup still keys on `click_id` in Flink. Flink backpressure pauses the source rather than losing data; Kafka buffers the backlog. ClickHouse is not the first bottleneck because `AggregatingMergeTree` absorbs writes and queries are indexed by `(ad_id, minute_bucket)`.
+
+**What earns the point:** naming the hot partition first, not ClickHouse; and knowing that backpressure is a feature, not a failure.
+
+</details>
+
+### Q2. An advertiser says their click count is wrong. How do you debug it?
+
+<details>
+<summary>Model answer</summary>
+
+Use the three-layer audit trail: (1) count raw events in the Kafka topic for the ad and window; (2) inspect Flink dedup metrics for Bloom drops vs state drops; (3) compare the ClickHouse aggregate to the raw count. If Kafka > ClickHouse, dedup over-dropped (Bloom false positives or bad state). Replay from Kafka, bypass dedup for the affected window, recompute, and correct the aggregate.
+
+**What earns the point:** a bounded audit path, not "add more logs."
+
+</details>
+
+### Q3. How would you extend this for real-time bidding budget pacing?
+
+<details>
+<summary>Model answer</summary>
+
+The 95-second pipeline is too slow for a budget that can exhaust in two minutes. Add a separate pacing job that reads the same Kafka topic and maintains per-ad running counters in memory, with sub-second updates. Expose a Budget Check Service backed by Redis counters updated atomically (Lua). The ingestion service checks the budget before accepting a click; if the budget is exhausted, return `204` and drop the click. This subsystem has its own consistency requirement: slight overspend is acceptable in most RTB contracts, so eventual consistency is fine.
+
+**What earns the point:** recognizing that pacing is a separate subsystem with a different SLA, not a tweak to the reporting pipeline.
+
+</details>
+
+### Q4. Why not use a Lambda architecture with a batch correction layer?
+
+<details>
+<summary>Model answer</summary>
+
+Lambda doubles operational complexity: two code paths, two schemas, and a reconciliation job. This design avoids it with event-time processing, a 30-second watermark, late-data side outputs, and `AggregatingMergeTree` for out-of-order upserts. The S3 archive is for audit and replay, not batch correction. If the business requires exact billing, add a batch reconciliation job over S3 as a correctness audit, but do not make it the primary path.
+
+**What earns the point:** knowing when Lambda is justified (exact billing, long lookback) and when it is complexity theatre.
+
+</details>
+
+### Q5. How do you guarantee zero data loss?
+
+<details>
+<summary>Model answer</summary>
+
+Define the boundary. After Kafka, zero loss comes from RF=3, 7-day retention, and Flink checkpoints; replay from Kafka rebuilds aggregates. At the edge, the default design is lossy under extreme backpressure because the in-memory queue is bounded and the redirect must stay fast. For billing-grade zero loss, replace the queue with a local WAL or publish synchronously with a timeout, and accept the latency cost. The interviewer should hear that "zero loss" is a boundary statement, not a slogan.
+
+**What earns the point:** refusing to claim zero loss everywhere; naming the exact boundary and the cost of moving it.
+
+</details>
+
+---
+
+## Flashcards
+
+<details>
+<summary>Why partition Kafka by <code>ad_id</code>?</summary>
+
+It co-locates all events for an ad on one partition, enabling ordered per-ad dedup and simple Flink keyed state. The cost is hot partitions for viral ads.
+
+</details>
+
+<details>
+<summary>Why UUIDv7 for <code>click_id</code>?</summary>
+
+It is time-sortable, which helps Kafka ordering and dedup windows, and it is generated client-side so retries carry the same ID.
+
+</details>
+
+<details>
+<summary>What is the Bloom filter's false-positive cost?</summary>
+
+At 0.01% FPR and 100M clicks/day, it can drop ~10K real clicks/day. That is why Flink state is the exact backstop.
+
+</details>
+
+<details>
+<summary>Why event time instead of processing time?</summary>
+
+Event time attributes a click to when it happened. Processing time misattributes late or retried clicks to the wrong minute, which corrupts billing.
+
+</details>
+
+<details>
+<summary>What happens to a click 4 minutes late?</summary>
+
+It is beyond the 300-second threshold, so it is dropped from aggregation and written to the S3 dead-letter bucket for audit.
+
+</details>
+
+<details>
+<summary>Why <code>AggregatingMergeTree</code>?</summary>
+
+It stores and merges aggregate states (counts, HLL sketches) so rollups stay compact and queries are fast. It does not make duplicate raw inserts idempotent; the sink must handle that.
+
+</details>
+
+<details>
+<summary>Why route queries to rollups?</summary>
+
+A 90-day query over minute data scans billions of rows. The daily rollup scans 90 rows per ad. That is the difference between seconds and milliseconds.
+
+</details>
+
+<details>
+<summary>What is the freshness budget?</summary>
+
+~95 seconds: 50 ms Kafka publish + 30 s watermark + 60 s window + 5 s ClickHouse write/merge.
+
+</details>
+
+<details>
+<summary>What breaks if Redis dies?</summary>
+
+The Bloom filter gate is disabled. Flink state-only dedup continues, so correctness is preserved but state size and duplicate-processing cost rise. Accept a brief dedup gap and alert.
+
+</details>
+
+<details>
+<summary>What is the worst-case recovery?</summary>
+
+Flink loses its checkpoint. Kafka retains 7 days. Replay from offset 0 and rebuild aggregates. Hours of recovery, zero data loss — provided retention > checkpoint age.
+
+</details>
+
+<details>
+<summary>Why not Lambda architecture?</summary>
+
+It doubles code paths and operations. Event time + watermarks + late-data side outputs + `AggregatingMergeTree` provide the same correctness with one path. Keep S3 for audit/replay.
+
+</details>
+
+<details>
+<summary>What is the first bottleneck at 10×?</summary>
+
+The hot ad partition, followed by Flink dedup state. ClickHouse is third. Fix the partition key and the state window before adding query capacity.
+
+</details>
+
+---
+
+## One-Screen Cheat Card
+
+| Layer | Choice | Key number |
+|---|---|---|
+| Redirect | CDN → ingestion → `302` | **< 20 ms P99** |
+| Transport | Kafka, 200 partitions, RF=3, 7-day retention | **252 GB** |
+| Dedup | Client UUIDv7 → Redis Bloom → Flink state | **0.01% FPR; 1.8 GB/TM/hour** |
+| Aggregation | Flink event-time 1-minute windows | **30 s watermark** |
+| Storage | ClickHouse minute/hour/day rollups + S3 Parquet | **10 GB/day aggregated** |
+| Query | Redis cache + rollup routing | **< 1 s P99** |
+| Freshness | Publish + watermark + window + merge | **~95 s** |
+| Recovery | Replay from Kafka | **7 days** |
+
+**The one sentence:** *Redirect fast, count asynchronously, dedup in layers, query rollups.*
+
+---
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Event time** | When the click occurred, from the event timestamp |
+| **Processing time** | When the stream processor observed the event |
+| **Watermark** | A bound on how late events may arrive before a window closes |
+| **Tumbling window** | Fixed, non-overlapping time buckets (here, 1 minute) |
+| **HLL** | HyperLogLog, a probabilistic distinct-count sketch |
+| **RF** | Replication factor; RF=3 keeps three copies |
+| **Bloom filter** | A probabilistic set membership test with false positives, no false negatives |
+| **AggregatingMergeTree** | ClickHouse engine that stores and merges aggregate states |
+| **Rollup** | A pre-aggregated table at a coarser time granularity |
+| **Exactly-once** | A processing guarantee scoped to the system boundary; sinks still need idempotence |
+
+---
+
+## Related
+
+- [URL shortener](url-shortener.md) — the read-heavy counterpart: cache hierarchy, hot keys, redirect semantics
+- [Rate limiter](rate-limiter.md) — edge throttling and overload protection
+- [Kafka deep dive](../../technologies/kafka/README.md) — partitions, replication, retention, consumer lag
+- [Flink deep dive](../../technologies/flink/README.md) — event time, watermarks, checkpoints, state backends
+- [ClickHouse deep dive](../../technologies/clickhouse/README.md) — MergeTree, materialized views, query tuning
+- [Idempotency and exactly-once](../../Architecture/distributed-systems/idempotency-and-exactly-once.md) — the general correctness model
+- [Batch vs streaming](../trade-offs/batch-vs-streaming.md) — when the streaming path is worth the complexity
 
 ---
 

@@ -2,7 +2,7 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~189,000 lines across 736 documents.** Built for depth, not coverage theatre.
+**~190,000 lines across 738 documents.** Built for depth, not coverage theatre.
 
 [![Docs health](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml/badge.svg)](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml)
 
@@ -16,6 +16,7 @@ A working knowledge base for **Principal / Staff Engineer** interviews at FAANG 
 | **4 weeks** | [4-Week Sprint](#4-week-sprint) |
 | **2 days before the loop** | [Interview Day Index](#interview-day-index) |
 | **An AI/LLM interview** | [AI Engineering Track](#ai-engineering-track) |
+| **60 seconds** | [Ad click aggregator](HLD/designs/ad-click-aggregator.md) — see the new three-speed format |
 | **10 minutes** | [Repo Map](#repo-map) + the section README closest to your weak spot |
 
 The repo is a set of **indexed sections**. Each section README tells you what exists, what is thin, and the order to read it. Start at the index, not at a random file.
@@ -125,6 +126,23 @@ If a document does not meet the bar, it is marked as a stub in its section READM
 
 ---
 
+## The Learning Layer
+
+The repo is being converted from a reference manual into a **three-speed learning system**:
+
+| Time | What you get |
+|---|---|
+| **60 seconds** | Tension, five numbers, a five-node diagram, and the three hard problems |
+| **10 minutes** | Requirements, math, write/read paths, APIs, and checkpoints |
+| **45 minutes** | Deep dives, failure modes, 10× scale, a whiteboard drill, interview questions, and flashcards |
+
+Start with the reference implementation: [Ad click aggregator](HLD/designs/ad-click-aggregator.md). The page rules are in [AGENTS.md](AGENTS.md); the rollout plan, metrics, and anti-patterns are in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md).
+
+> [!TIP]
+> The depth is not going away. The layer changes the order, the visual weight, and the recall loop so you can load the model before the details.
+
+---
+
 ## Repository Status
 
 | Area | State | Next action |
@@ -132,11 +150,11 @@ If a document does not meet the bar, it is marked as a stub in its section READM
 | AI engineering discipline layer | ✅ Added (10 docs + runnable eval harness) | Keep evals/observability examples current |
 | AI/LLM HLDs | ✅ Strong (serving, agent platform, eval platform, RAG) | Add GPU fleet scheduling + safety classifier serving |
 | Technologies | ✅ Strong (15 deep dives; priority stubs complete) | Add HBase, ScyllaDB, Spanner as needed |
-| Classic HLD designs | ✅ Strong (7 added: URL shortener, feed, chat, ride matching, notifications, video, rate limiter) | Add search/typeahead and payment ledger |
-| Distributed systems | ✅ Deep content, ✅ index added | Add worked failure scenarios |
+| Classic HLD designs | ✅ Strong (7 added; ad click is the learning-format reference) | Add search/typeahead and payment ledger |
+| Distributed systems | ✅ Deep content, ✅ five worked failure scenarios | Add Jepsen-style validation notes |
 | Development best practices | ✅ Strengthened (testing, AI code review) | Add API versioning and performance engineering |
 | DSA | ✅ Strong playbooks | Expand practical coding drill set |
-| Reference cheatsheets | ⚠️ Redis only | Add Kafka, SQL, Kubernetes, HTTP |
+| Reference cheatsheets | ✅ Kafka, SQL, Kubernetes, HTTP (+ Redis) | Add Git, Docker, and a glossary |
 | Security | ✅ Good depth | Add supply-chain and AI security labs |
 
 The maintained backlog lives in [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md). It records the audit, the priorities, and the acceptance criteria for each phase.
@@ -150,6 +168,7 @@ The maintained backlog lives in [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md). It r
 - **ADRs:** `Architecture/decisions/adr-<decision>.md`, numbered in the [ADR index](Architecture/README.md#adr-index).
 - **Links:** relative Markdown links only. CI-style link checking is described in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Diagrams:** Mermaid preferred; ASCII acceptable when it renders better in a terminal.
+- **Learning format:** flagship pages follow the three-speed contract in [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -166,6 +185,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). The short version:
 
 ## Related
 
+- **Content system and page structure:** [AGENTS.md](AGENTS.md)
+- **Learning system, rollout, and metrics:** [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md)
 - **Instructions for AI assistants:** [CLAUDE.md](CLAUDE.md)
 - **Improvement audit and roadmap:** [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md)
 - **Content standards:** [CONTRIBUTING.md](CONTRIBUTING.md)
