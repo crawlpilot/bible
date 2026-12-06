@@ -82,13 +82,20 @@ When two patterns feel similar, use this table to decide:
 | Prefix Sum | Can elements be **negative** (sliding window breaks on negatives)? | Yes → Prefix+HashMap, No → Sliding Window |
 | Heap / Top-K | Do I need the K-th element from a **stream** (not a static sorted array)? | Yes → Heap, No → Quick Select |
 
----
-
----
-
 ## Practical Coding Drills
 
 For "build a component, then extend it" rounds (Anthropic, Stripe, Uber), see [`practical-coding/`](practical-coding/): six multi-level problems in Python with tested reference solutions.
+
+---
+
+## Supplementary Deep Dives
+
+| Folder | Focus |
+|---|---|
+| [arrays-strings/](arrays-strings/README.md) | Intervals, 2D prefix sums, two-pointer and sliding-window variants |
+| [sorting-searching/](sorting-searching/README.md) | Binary search on the answer, external sorting |
+| [trees-graphs/](trees-graphs/README.md) | DFS/BFS variants, shortest paths, topological sort |
+| [system-design-ds/](system-design-ds/README.md) | Production data structures: LSM, Bloom, HLL, consistent hashing, and more |
 
 ---
 

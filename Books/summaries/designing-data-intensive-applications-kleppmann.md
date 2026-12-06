@@ -1735,9 +1735,10 @@ rate(http_requests_total{service="checkout", status=~"5.."}[5m])
 - If database is the cause: escalate to Database Platform team
 
 ## Related Runbooks
-- [Runbook: Stripe API Degraded](./stripe-degraded.md)
-- [Runbook: PostgreSQL Connection Pool](./postgres-connection-pool.md)
-- [Runbook: Incident Process](./incident-process.md)
+- [Case study: Stripe idempotency](../../HLD/case-studies/stripe-idempotency.md)
+- [Capacity planning](../../Development/processes/capacity-planning.md)
+- [Incident response playbook](../../Development/processes/incident-response-playbook.md)
+- [Post-mortem template](../../Development/processes/post-mortem-template.md)
 ```
 
 **Runbook quality bar**:

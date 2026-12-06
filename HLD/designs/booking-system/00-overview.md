@@ -10,15 +10,20 @@
 | File | Contents |
 |------|----------|
 | [00-overview.md](00-overview.md) | RESHADED walkthrough, requirements, constraints |
-| [01-capacity-estimation.md](01-capacity-estimation.md) | Back-of-envelope: QPS, storage, bandwidth |
-| [02-architecture.md](02-architecture.md) | Component diagram, data flow, service map |
-| [03-seat-layout-locking.md](03-seat-layout-locking.md) | Seat state machine, Redis locking, no-double-booking |
+| [01-requirements-estimation.md](01-requirements-estimation.md) | Functional/non-functional requirements and capacity math |
+| [01a-capacity-estimation.md](01a-capacity-estimation.md) | Detailed back-of-envelope: QPS, storage, bandwidth |
+| [02-high-level-architecture.md](02-high-level-architecture.md) | Service decomposition and end-to-end architecture |
+| [02a-architecture-detail.md](02a-architecture-detail.md) | Component diagram, data flow, service map |
+| [03-seat-locking-design.md](03-seat-locking-design.md) | Seat state machine, distributed locks, no-double-booking proof |
+| [03a-seat-layout-locking.md](03a-seat-layout-locking.md) | Lua atomic script, two-phase lock protocol, layout JSON |
 | [04-booking-flow.md](04-booking-flow.md) | Full booking Saga, payment, rollback |
-| [05-caching-strategy.md](05-caching-strategy.md) | Redis strategy, seat availability, layout invalidation |
-| [06-data-models.md](06-data-models.md) | DB schema, indexes, partitioning |
-| [07-api-contracts.md](07-api-contracts.md) | REST API definitions |
-| [08-trade-offs.md](08-trade-offs.md) | Key architectural decisions and alternatives |
-| [09-failure-modes.md](09-failure-modes.md) | Failure analysis, resilience patterns |
+| [05-payment-failure-rollback.md](05-payment-failure-rollback.md) | Compensation transactions and partial-failure handling |
+| [06-caching-strategy.md](06-caching-strategy.md) | Redis strategy, seat availability, layout invalidation |
+| [07-data-models.md](07-data-models.md) | DB schema, indexes, partitioning |
+| [08-api-contracts.md](08-api-contracts.md) | REST API definitions |
+| [09-trade-offs.md](09-trade-offs.md) | Key architectural decisions and alternatives |
+| [10-failure-modes.md](10-failure-modes.md) | Failure analysis and resilience patterns |
+| [11-search-flow.md](11-search-flow.md) | Elasticsearch design, indexing, autocomplete, geo |
 
 ---
 
@@ -58,7 +63,7 @@
 
 ## E — Estimation
 
-*See [01-capacity-estimation.md](01-capacity-estimation.md) for full breakdown.*
+*See [01a-capacity-estimation.md](01a-capacity-estimation.md) for full breakdown.*
 
 **Key numbers:**
 - **75M MAU**, **3M bookings/day** (peak), **50K concurrent** during Avengers-scale releases
@@ -69,7 +74,7 @@
 
 ## S — Storage
 
-*See [06-data-models.md](06-data-models.md) for schema.*
+*See [07-data-models.md](07-data-models.md) for schema.*
 
 - **MySQL (InnoDB)** — ACID bookings, seat status, financial records
 - **Redis Cluster** — seat locks, seat availability bitmap, session state
@@ -81,7 +86,7 @@
 
 ## H — High-Level Design
 
-*See [02-architecture.md](02-architecture.md) for component diagram.*
+*See [02a-architecture-detail.md](02a-architecture-detail.md) for component diagram.*
 
 Core services:
 1. **Show Service** — browse, search, seat layout view
@@ -94,7 +99,7 @@ Core services:
 
 ## A — APIs
 
-*See [07-api-contracts.md](07-api-contracts.md).*
+*See [08-api-contracts.md](08-api-contracts.md).*
 
 Key flows:
 - `GET /shows/{id}/seats` — seat layout with live availability
@@ -113,7 +118,7 @@ This is the crux of the interview. The solution requires **two-phase locking**:
 1. **Phase 1 — Optimistic Redis Lock**: Atomic `SET seat:{showId}:{seatId} {userId} EX 600 NX`
 2. **Phase 2 — Pessimistic DB Lock**: `UPDATE show_seats SET status='LOCKED' WHERE status='AVAILABLE'` with row-level lock
 
-Both must succeed, or the reservation is rejected. See [03-seat-layout-locking.md](03-seat-layout-locking.md).
+Both must succeed, or the reservation is rejected. See [03a-seat-layout-locking.md](03a-seat-layout-locking.md).
 
 ### The Hard Problem: Payment Failure Rollback
 
@@ -121,7 +126,7 @@ Booking spans multiple services (Inventory → Payment → Notification). Uses t
 
 ### The Hard Problem: Seat Layout Caching at Scale
 
-Single show layout served 500K+ times. Redis Hash per show with per-seat field; invalidated atomically on lock acquisition. See [05-caching-strategy.md](05-caching-strategy.md).
+Single show layout served 500K+ times. Redis Hash per show with per-seat field; invalidated atomically on lock acquisition. See [06-caching-strategy.md](06-caching-strategy.md).
 
 ---
 

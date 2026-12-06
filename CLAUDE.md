@@ -84,10 +84,16 @@ Preparation/
 │   └── best-practices/         # Coding standards, observability, testing
 │
 ├── AI/                         # AI/ML Systems
-│   ├── llm-applications/       # LLM system design (RAG, agents, etc.)
-│   ├── ml-systems/             # ML platform, feature stores, training infra
-│   ├── ai-architecture/        # AI-native system design patterns
-│   └── prompt-engineering/     # Prompting patterns and best practices
+│   ├── ai-engineering/         # Eval-driven dev, observability, guardrails, context, routing, gateway, AI-assisted SDLC
+│   ├── llm-applications/       # Embeddings, vector retrieval, RAG mechanics
+│   ├── ml-systems/             # ML platform, feature stores, training infra, monitoring, local models
+│   ├── ai-architecture/        # Full AI-native designs (RAG HLD, patterns)
+│   ├── llm-engineering/        # Transformers, fine-tuning, pre-training, inference, deployment
+│   ├── agent-workflows/        # Agent loops, orchestration, reliability, practical web agent
+│   ├── anthropic-track/        # Anthropic-specific interview map
+│   ├── prompt-engineering/     # Prompting patterns and context engineering
+│   ├── resources/              # Curated papers, courses, benchmarks
+│   └── skills/                 # Distilled engineering heuristics
 │
 ├── ProjectManagement/          # Technical Project Management
 │   ├── frameworks/             # OKRs, roadmap planning
@@ -180,6 +186,30 @@ Generate a complete technology deep-dive for a new entry under `technologies/`. 
 
 Every file must include: concrete numbers (latency, throughput, node counts), a trade-off table with both sides explicitly stated and a recommendation, and a FAANG interview callout section.
 
+### `/ai-engineering [topic]`
+Write or improve a document in `AI/ai-engineering/`. The section covers the discipline layer between a model API and a trustworthy product:
+- `01-ai-engineering-stack.md` — architecture, reliability model, build loop
+- `02-eval-driven-development.md` — golden sets, graders, statistics, CI gates
+- `03-llm-observability-and-tracing.md` — traces, OTel GenAI, metrics, cost attribution
+- `04-guardrails-and-ai-security.md` — prompt injection, OWASP LLM Top 10, tool permissions
+- `05-context-and-memory-architecture.md` — context budgets, RAG vs long context, memory
+- `06-model-selection-routing-and-economics.md` — cost per successful task, routing, caching
+- `07-structured-outputs-and-tool-contracts.md` — schemas, validation, idempotent tools
+- `08-ai-gateway-and-platform.md` — keys, quotas, routing, kill switches
+- `09-ai-assisted-software-engineering.md` — coding agents, review, metrics, rollout
+
+Every document must tie a claim to a number, a failure mode, or an eval. Include a FAANG interview callout and link it from `AI/ai-engineering/README.md`.
+
+---
+
+## Repository Governance
+
+- **Content standards and templates:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Audit, roadmap, and backlog:** [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md)
+- **Health check:** run `node scripts/repo-health.mjs` after adding or moving documents. Fix errors; do not merge with broken links, duplicate numeric prefixes, or directories without a README.
+- **Index rule:** every new document must be linked from its section README in the same change.
+- **Root README:** keep the repo map, file counts, and status table accurate; they are the entry point.
+
 ---
 
 ## Content Already in Repository
@@ -202,3 +232,5 @@ All content in this repository should be calibrated to **pass a principal engine
 - Code examples are production-quality, not toy implementations
 - Leadership stories demonstrate impact at **multi-team or organizational scale**
 - Every claim is backed by reasoning, not just stated as fact
+- Every directory has a README index; every document is linked from it
+- `node scripts/repo-health.mjs` passes before a change is considered complete

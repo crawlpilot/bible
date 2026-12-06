@@ -14,7 +14,8 @@
 | [04-release-gates-and-slos.md](04-release-gates-and-slos.md) | Automated quality gates, SLO-based progressive delivery |
 | [05-platform-engineering.md](05-platform-engineering.md) | Internal developer platform, golden path, self-service infra |
 | [06-ci-cd-tools-comparison.md](06-ci-cd-tools-comparison.md) | Jenkins, GitHub Actions, AWS CodeDeploy/CodePipeline, GitLab CI, ArgoCD — advantages, disadvantages, trade-offs, real config examples |
-| [07-dora-metrics.md](07-dora-metrics.md) | DORA metrics deep-dive — purpose, measurement, how Amazon/Google/Meta/Netflix use them, improvement playbook, pitfalls |
+| [07-dependency-management-and-sca.md](07-dependency-management-and-sca.md) | Dependency hygiene, lockfiles, SBOM, software composition analysis, supply-chain risk |
+| [08-dora-metrics.md](08-dora-metrics.md) | DORA metrics deep-dive — purpose, measurement, how Amazon/Google/Meta/Netflix use them, improvement playbook, pitfalls |
 
 ---
 

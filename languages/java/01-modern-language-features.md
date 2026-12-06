@@ -23,7 +23,7 @@
 | Scoped Values | JEP 481 | Java 21 preview | Java 23 preview | Not yet finalized |
 | String Templates | JEP 430 | Java 21 preview | Java 23 preview | Not yet finalized |
 | Unnamed Classes | JEP 463 | Java 21 preview | Java 23 preview | Not yet finalized |
-| Value Types (Valhalla) | JEP 401 | Java 23 preview | TBD | Not yet finalized |
+| Value Types (Valhalla) | JEP 401 | Java 23 preview | Not specified | Not yet finalized |
 
 ---
 

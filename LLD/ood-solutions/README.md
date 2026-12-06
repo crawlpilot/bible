@@ -1,6 +1,6 @@
 # Grokking OOD — Complete Solution Set
 
-All 16 problems from *Grokking the Object Oriented Design Interview* solved at principal engineer depth.
+All 17 problems from *Grokking the Object Oriented Design Interview* plus one original principal-level design, solved at principal engineer depth.
 
 Each solution includes: class diagram (Mermaid), design patterns, Java implementation, SOLID analysis, extensibility discussion, and FAANG interview tips.
 
@@ -26,6 +26,7 @@ Each solution includes: class diagram (Mermaid), design patterns, Java implement
 | 14 | [LinkedIn](14-linkedin.md) | Observer, Strategy, Composite | Hard |
 | 15 | [Cricinfo](15-cricinfo.md) | Observer, Composite, Strategy | Medium |
 | 16 | [Facebook / Social Network](16-facebook-social-network.md) | Observer, Composite, Strategy, Proxy | Hard |
+| 17 | [Pluggable Log Pipeline](17-pluggable-log-pipeline.md) | Plugin/Strategy, Chain of Responsibility, Observer | Hard (original) |
 
 ---
 

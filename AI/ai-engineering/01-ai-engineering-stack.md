@@ -153,14 +153,14 @@ Total:  $1,800/day ≈ $54K/month   → over budget
 
 Interventions:
 
-| Lever | Saving | New daily cost |
+| Lever | Saving | New daily cost (cumulative) |
 |---|---|---|
 | Retrieve 4 chunks instead of 8 (1,500 → 900 input tokens) | 40% input | $1,440 |
-| Prompt caching on the 600-token system/tool prefix (70% hit) | ~28% input | $1,270 |
-| Route 60% of simple questions to a mid-tier model (5× cheaper) | ~50% blended | ~$800 |
-| Semantic cache for repeated questions (15% hit) | 15% of calls | ~$680 |
+| Prompt caching on the 600-token system/tool prefix (70% hit, 90% cache discount) | ~16% total | ~$1,210 |
+| Route 60% of simple questions to a mid-tier model (5× cheaper) | ~40% total | ~$750 |
+| Semantic cache for repeated questions (15% hit) | ~15% of calls | ~$640 |
 
-Result: **~$20K/month**, inside budget, with a measurable quality delta per route. The design work is the routing and caching, not the prompt.
+Result: **~$19K/month**, inside budget, with a measurable quality delta per route. The design work is the routing and caching, not the prompt.
 
 ### Latency budget (p95)
 

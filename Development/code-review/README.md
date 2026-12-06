@@ -34,6 +34,7 @@ Code review is not a gate — it is a collaboration. The goal is to ship correct
 | [05-java-checklist.md](05-java-checklist.md) | Java-specific: null/Optional, streams, exceptions, concurrency, generics, immutability |
 | [06-kotlin-checklist.md](06-kotlin-checklist.md) | Kotlin-specific: null safety, coroutines, data classes, sealed classes, extension functions |
 | [07-python-checklist.md](07-python-checklist.md) | Python-specific: type hints, mutable defaults, comprehensions, context managers, dataclasses |
+| [08-ai-generated-code-checklist.md](08-ai-generated-code-checklist.md) | Reviewing agent-authored PRs: intent, correctness, test theater, invented dependencies, security, scope |
 
 ---
 

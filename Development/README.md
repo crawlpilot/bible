@@ -11,7 +11,9 @@ Engineering process knowledge expected of a principal engineer: not just writing
 | `workflows/` | Git branching strategies, PR review standards, code ownership |
 | `agile-scrum/` | Sprint ceremonies, estimation, planning poker, retros |
 | `ci-cd/` | Pipeline design, deployment strategies (blue-green, canary, feature flags) |
-| `best-practices/` | Code review standards, Java best practices, REST API design, observability/monitoring, logging, configuration management, engineering standards (OWASP, incident management, production readiness checklist) |
+| `best-practices/` | Code review standards, Java best practices, REST API design, observability/monitoring, logging, configuration management, engineering standards (OWASP, incident management, production readiness checklist), testing strategy (test portfolio, contracts, flaky tests, mutation testing) |
+| `code-review/` | Review process, general/security/language checklists, AI-generated code checklist |
+| `frameworks/` | Spring core through messaging, plus interview question banks |
 
 ## Key Topics for Principal Engineer Bar
 

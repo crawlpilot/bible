@@ -145,7 +145,7 @@ release/1.2.1:               fix3--[tag v1.2.1]
 
 ## 2. Strategy Comparison
 
-| Dimension | TBD | GitHub Flow | Gitflow | Release Branches |
+| Dimension | Trunk-Based | GitHub Flow | Gitflow | Release Branches |
 |-----------|-----|-------------|---------|-----------------|
 | Branch lifetime | Hours | Days | Weeks | Branch lives until EOL |
 | Merge conflicts | Minimal | Low | High (long-lived branches) | Low (cherry-picks only) |

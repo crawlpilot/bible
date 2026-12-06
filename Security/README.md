@@ -46,6 +46,22 @@ Security/
 
 ---
 
+## Subfolder Indexes
+
+| Folder | Index | Focus |
+|---|---|---|
+| Cryptography | [cryptography/README.md](cryptography/README.md) | AES, RSA, ECC, hashing, PKI, TLS 1.3, mTLS |
+| Authentication | [authentication/README.md](authentication/README.md) | Passwords, MFA, passkeys, SSH, OAuth 2.0/OIDC, JWT, enterprise SSO |
+| Authorization | [authorization/README.md](authorization/README.md) | RBAC, ABAC, ReBAC/Zanzibar, OPA, API security, secrets |
+| Modern patterns | [modern-patterns/README.md](modern-patterns/README.md) | Zero trust, SPIFFE/SPIRE, mTLS, threat modeling, supply chain |
+
+## Penetration Testing and Labs
+
+| File | What it covers |
+|---|---|
+| [penetration-testing-overview.md](penetration-testing-overview.md) | Engagement types, methodologies (PTES, OWASP, MITRE), the 7-phase process, reporting, remediation |
+| [aws-pentest-setup.md](aws-pentest-setup.md) | AWS pre-pentest hardening, architecture loopholes, IAM/network/data validation, tooling |
+
 ## Cross-References to Existing Repo Files
 
 > These files cover adjacent topics — link out rather than duplicate.

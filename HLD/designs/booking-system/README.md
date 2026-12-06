@@ -13,11 +13,11 @@
 |------|-------|
 | [00 — RESHADED Overview](00-overview.md) | Full RESHADED walkthrough, interviewer Q&A |
 | [01 — Requirements & Estimation](01-requirements-estimation.md) | Functional / NFR, QPS math, storage sizing |
-| [01 — Capacity Deep Dive](01-capacity-estimation.md) | Detailed back-of-envelope: QPS, Redis/MySQL/S3 sizing |
+| [01a — Capacity Deep Dive](01a-capacity-estimation.md) | Detailed back-of-envelope: QPS, Redis/MySQL/S3 sizing |
 | [02 — High-Level Architecture](02-high-level-architecture.md) | Service decomposition, Mermaid diagram, tech stack |
-| [02 — Architecture Detail](02-architecture.md) | Component diagram, data flow, real-time WebSocket path |
+| [02a — Architecture Detail](02a-architecture-detail.md) | Component diagram, data flow, real-time WebSocket path |
 | [03 — Seat Locking Design](03-seat-locking-design.md) | Distributed locks, state machine, no-double-booking proof |
-| [03 — Seat Layout & Locking](03-seat-layout-locking.md) | Lua atomic script, two-phase lock protocol, layout JSON |
+| [03a — Seat Layout & Locking](03a-seat-layout-locking.md) | Lua atomic script, two-phase lock protocol, layout JSON |
 | [04 — Booking Flow](04-booking-flow.md) | End-to-end sequence, seat layout display, in-transit seats |
 | [05 — Payment & Rollback](05-payment-failure-rollback.md) | Saga pattern, failure modes, compensation transactions |
 | [06 — Caching Strategy](06-caching-strategy.md) | Layout cache, Redis pub/sub, CDN, invalidation |

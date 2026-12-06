@@ -44,3 +44,12 @@ Use `/adr [decision]` with Claude to generate a complete ADR.
 | [ADR-003](decisions/adr-vm-vs-ec2-asg-vs-eks-deployment-platform.md) | Deployment Platform: VM vs EC2 ASG vs EKS | Accepted |
 | [ADR-004](decisions/adr-cicd-dora-deployment-planning.md) | CI/CD Deployment Planning Aligned to DORA Metric SLAs | Accepted |
 | [ADR-005](decisions/adr-vela-internal-registry-secrets-manager-migration.md) | Vela Build Pipeline + Internal Registry + AWS Secrets Manager Migration | Accepted |
+
+## Architecture Deep Dives
+
+| Document | Topic |
+|---|---|
+| [browser-use-architecture.md](browser-use-architecture.md) | Architecture of a browser automation agent: control loop, DOM abstraction, action space, isolation, and failure handling |
+| [microservices/README.md](microservices/README.md) | Sidecar pattern with Envoy, OpenTelemetry, and Consul |
+| [distributed-systems/README.md](distributed-systems/README.md) | Consistency, consensus, replication, time, idempotency, and failure detection |
+| [ddd/README.md](ddd/README.md) | Domain-Driven Design: strategic, tactical, and organizational patterns |

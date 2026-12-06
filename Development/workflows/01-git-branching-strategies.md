@@ -111,7 +111,7 @@ release/1.0:            └──fix──►  (only hotfixes cherry-picked in)
 **When to use:**
 - SaaS products with multiple version tracks
 - Enterprise software supporting N-1 releases
-- Teams moving from GitFlow toward TBD
+- Teams moving from GitFlow toward trunk-based development
 
 ---
 

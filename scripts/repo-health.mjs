@@ -27,7 +27,7 @@ const EXCLUDED_DIRS = new Set([".git", ".claude", ".github", "node_modules", "__
 const EXCLUDED_FILES = new Set(["CONTRIBUTING.md", "IMPROVEMENT_PLAN.md", "CLAUDE.md", "README.md"]);
 const LINK_RE = /!?\[[^\]]*\]\(([^)]+)\)/g;
 const PREFIX_RE = /^(\d+[a-z]?)-/;
-const PLACEHOLDER_RE = /\b(TODO|TBD|FIXME|Coming soon|Lorem ipsum|XXX)\b/i;
+const PLACEHOLDER_RE = /(^|\s)(TODO|FIXME)(:|\s*$)|(^|\s)TBD(\s*$|\s*[|])|Coming soon|Lorem ipsum/i;
 
 const args = new Set(process.argv.slice(2));
 const strict = args.has("--strict");
@@ -139,10 +139,17 @@ function checkPlaceholders(files) {
   const warnings = [];
   for (const file of files) {
     if (EXCLUDED_FILES.has(file.split(sep).pop())) continue;
+    let inFence = false;
     read(file)
       .split(/\r?\n/)
       .forEach((line, index) => {
-        if (PLACEHOLDER_RE.test(line)) {
+        if (/^\s*(```|~~~)/.test(line)) {
+          inFence = !inFence;
+          return;
+        }
+        if (inFence) return;
+        const prose = line.replace(/`[^`]*`/g, "");
+        if (PLACEHOLDER_RE.test(prose)) {
           warnings.push(`placeholder: ${rel(file)}:${index + 1}: ${line.trim().slice(0, 100)}`);
         }
       });

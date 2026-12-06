@@ -51,11 +51,13 @@ This folder is the **principal engineer's technology decision guide**. Each sub-
 | **[MongoDB](mongodb/README.md)** | ★★ | ★★ | ★★★ | ★★ (w:majority) | ★★ (zone sharding) | ✗ | ★★ | Low–Med |
 | HBase *(stub)* | ★★★ | ★★★ | ★ | ★★ | ★ | ✗ | ★ | Med |
 | Redis *(stub)* | ★ | ★★★ | ★ | ★★ | ★★ | ★ (VSS, < 100M) | ★★★ | Low |
-| Kafka *(stub)* | ★★★ | ★★★ | ✗ (log only) | ★★ | ★★ | ✗ | ★★ | Low |
+| **[Kafka](kafka/README.md)** | ★★★ | ★★★ | ✗ (log only) | ★★ | ★★ | ✗ | ★★ | Low |
 | **[RabbitMQ](rabbitmq/README.md)** | ✗ | ★★ (< 50K/sec persistent) | ★★ (rich routing) | ★★ (quorum=CP; classic=AP) | ★ (federation only) | ✗ | ★★★ | Low |
 | **[Elasticsearch](elasticsearch/README.md)** | ★★ | ★★ | ★★★ (search) | ★ | ★★ | ★★ (hybrid BM25+dense) | ★★ | Med |
 | ScyllaDB *(stub)* | ★★★ | ★★★ | ★ | ★ (tunable) | ★★★ | ✗ | ★★ | Low |
 | Spanner *(stub)* | ★ | ★★ | ★★★ | ★★★ | ★★★ | ✗ | ★★★ | Very High |
+
+**Highest-value stubs to fill next:** PostgreSQL, Redis, and DynamoDB. They appear in more system-design interviews than any other technology on this list, and each has a different story: PostgreSQL for ACID + extensions, Redis for in-memory data structures and caching semantics, DynamoDB for managed partitioned scale. See [IMPROVEMENT_PLAN.md](../IMPROVEMENT_PLAN.md).
 
 ---
 

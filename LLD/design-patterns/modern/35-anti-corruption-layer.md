@@ -256,5 +256,5 @@ public class WarehouseSystemClient {
 |---------|-------------|
 | [Repository](24-repository.md) | Repository is often the port that ACL implements — the persistence interface defined in the domain |
 | [Strangler Fig](36-strangler-fig.md) | ACL enables Strangler Fig — the new service uses ACL to talk to the legacy system while incrementally replacing it |
-| [Adapter (GoF)](../structural/09-adapter.md) | ACL is a Hexagonal Architecture application of the Adapter pattern at bounded context boundaries |
+| [Adapter (GoF)](../structural/06-adapter.md) | ACL is a Hexagonal Architecture application of the Adapter pattern at bounded context boundaries |
 | [Domain Events](31-domain-events.md) | ACL translates legacy events into domain events, preventing legacy event schemas from entering the domain |

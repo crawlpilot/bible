@@ -36,6 +36,17 @@ The architectural bet: **invert Lucene's complexity behind a JSON HTTP API**, sh
 
 ---
 
+## Deep Dives
+
+| File | What it covers |
+|---|---|
+| [01-architecture.md](01-architecture.md) | Cluster topology, shards, replicas, Lucene segments, node roles, cluster state |
+| [02-read-write-path.md](02-read-write-path.md) | Translog, refresh, flush, merge, query/fetch phases, relevance scoring |
+| [03-trade-offs-and-alternatives.md](03-trade-offs-and-alternatives.md) | CAP position, comparison with OpenSearch, Solr, ClickHouse, PostgreSQL, vector DBs |
+| [04-tuning-guide.md](04-tuning-guide.md) | Heap, shard sizing, refresh interval, indexing throughput, query performance, anti-patterns |
+| [05-production-and-research.md](05-production-and-research.md) | Papers, companies, operational lessons, FAANG interview framing |
+| [06-query-dsl-and-search-features.md](06-query-dsl-and-search-features.md) | Query DSL, aggregations, analyzers, hybrid BM25 + dense vector search |
+
 ## Decision Drivers: When to Choose Elasticsearch
 
 **Choose Elasticsearch when ALL of the following are true:**

@@ -162,6 +162,8 @@ More memory                     Less memory
 | [03-trade-offs-and-alternatives.md](03-trade-offs-and-alternatives.md) | 8-system comparison, 6 deep 1-on-1 pairs, decision flowchart, CAP analysis |
 | [04-tuning-guide.md](04-tuning-guide.md) | HNSW/IVF/PQ parameters, hardware sizing, anti-patterns, monitoring metrics |
 | [05-production-and-research.md](05-production-and-research.md) | Research papers (HNSW/FAISS/DiskANN/ScaNN), Spotify/LinkedIn/Airbnb/Pinterest production deployments, operational lessons |
+| [06-milvus-usage-query-patterns-deployment.md](06-milvus-usage-query-patterns-deployment.md) | Milvus collections, indexes, query patterns, deployment topology, operations |
+| [07-amazon-product-search-case-study.md](07-amazon-product-search-case-study.md) | End-to-end product search case study: embeddings, hybrid retrieval, ranking, evaluation |
 
 ### Related Files Across Repository
 
@@ -171,4 +173,4 @@ More memory                     Less memory
 | [AI/llm-applications/vector-retrieval-patterns.md](../../AI/llm-applications/vector-retrieval-patterns.md) | Retrieval patterns (HyDE, hybrid, re-ranking), ingestion pipelines, evaluation |
 | [AI/ai-architecture/rag-system-hld.md](../../AI/ai-architecture/rag-system-hld.md) | Full RESHADED HLD for production RAG at 10M docs / 10K QPS |
 | [technologies/elasticsearch/](../elasticsearch/) | Elasticsearch dense_vector for hybrid search use case |
-| [technologies/redis/](../redis/) | Redis VSS for sub-ms in-memory vector search |
+| `technologies/redis/` (planned deep-dive) | Redis VSS for sub-ms in-memory vector search |

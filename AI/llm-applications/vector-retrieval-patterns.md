@@ -999,6 +999,6 @@ Statistical test: two-proportion z-test on recall@10 pass/fail per query
 ## Related Files
 
 - [embedding-strategies.md](embedding-strategies.md) — embedding model selection, chunking strategies, RNN vs Transformer
-- [../technologies/vector-db/README.md](../technologies/vector-db/README.md) — vector database system selection
-- [../technologies/vector-db/02-read-write-path.md](../technologies/vector-db/02-read-write-path.md) — hybrid search internals, filtering, ingestion path
+- [../../technologies/vector-db/README.md](../../technologies/vector-db/README.md) — vector database system selection
+- [../../technologies/vector-db/02-read-write-path.md](../../technologies/vector-db/02-read-write-path.md) — hybrid search internals, filtering, ingestion path
 - [../ai-architecture/rag-system-hld.md](../ai-architecture/rag-system-hld.md) — production RAG system HLD with capacity estimation

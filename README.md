@@ -2,7 +2,7 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~19,000 lines across 640+ documents.** Built for depth, not coverage theatre.
+**~176,000 lines across 685 documents.** Built for depth, not coverage theatre.
 
 ---
 
@@ -24,22 +24,22 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 
 | Section | What it covers | Files | Depth |
 |---|---|---:|---|
-| **[AI](AI/README.md)** | AI engineering, LLM systems, agents, prompting, fine-tuning, inference, evals, guardrails | 39 | ★★★★☆ |
-| **[HLD](HLD/README.md)** | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns | 51 | ★★★★☆ |
-| **[LLD](LLD/README.md)** | OOP/SOLID, 40+ design patterns, OOD problems, DDD, system components | 104 | ★★★★★ |
+| **[AI](AI/README.md)** | AI engineering, LLM systems, agents, prompting, fine-tuning, inference, evals, guardrails | 45 | ★★★★☆ |
+| **[HLD](HLD/README.md)** | System design at scale: RESHADED designs, case studies, trade-offs, cloud patterns | 54 | ★★★★☆ |
+| **[LLD](LLD/README.md)** | OOP/SOLID, 40+ design patterns, OOD problems, DDD, system components | 105 | ★★★★★ |
 | **[technologies](technologies/README.md)** | Per-technology deep dives: architecture, internals, tuning, production, papers | 82 | ★★★★★ |
-| **[Architecture](Architecture/README.md)** | ADRs, RFCs, distributed systems, DDD, microservices, DB design | 39 | ★★★★☆ |
-| **[Development](Development/README.md)** | CI/CD, code review, testing, observability, incidents, engineering standards | 100+ | ★★★★☆ |
-| **[Security](Security/README.md)** | AuthN/AuthZ, cryptography, zero trust, threat modeling, pentesting | 14 | ★★★☆☆ |
-| **[Leadership](Leadership/README.md)** | SSTAR stories, PE skills, manager frameworks, influence, vision | 25 | ★★★★☆ |
+| **[Architecture](Architecture/README.md)** | ADRs, RFCs, distributed systems, DDD, microservices, DB design | 42 | ★★★★☆ |
+| **[Development](Development/README.md)** | CI/CD, code review, testing, observability, incidents, engineering standards | 103 | ★★★★☆ |
+| **[Security](Security/README.md)** | AuthN/AuthZ, cryptography, zero trust, threat modeling, pentesting | 18 | ★★★☆☆ |
+| **[Leadership](Leadership/README.md)** | SSTAR stories, PE skills, manager frameworks, influence, vision | 28 | ★★★★☆ |
 | **[ProjectManagement](ProjectManagement/README.md)** | OKRs, estimation, roadmaps, metrics, stakeholder comms | 31 | ★★★★☆ |
-| **[DSA](DSA/README.md)** | 25 pattern playbooks, practical coding drills, system-design data structures | 53 | ★★★★★ |
-| **[Books](Books/README.md)** | Chapter-level summaries with actionable takeaways | 28 | ★★★★☆ |
+| **[DSA](DSA/README.md)** | 25 pattern playbooks, practical coding drills, system-design data structures | 57 | ★★★★★ |
+| **[Books](Books/README.md)** | Chapter-level summaries with actionable takeaways | 30 | ★★★★☆ |
 | **[CloudArchitecture](CloudArchitecture/README.md)** | AWS/Azure services, cloud patterns, multi-cloud | 45 | ★★★★☆ |
-| **[languages](languages/README.md)** | Java, Kotlin, Python internals and idioms | 20 | ★★★★☆ |
+| **[languages](languages/README.md)** | Java, Kotlin, Python internals and idioms | 21 | ★★★★☆ |
 | **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets | 12 | ★★☆☆☆ |
-| **[research_papers](research_papers/README.md)** | Foundational paper summaries | 2 | ★★☆☆☆ |
-| **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs: Thanos, OTel migration, maker-checker | 3 | ★★★★☆ |
+| **[research_papers](research_papers/README.md)** | Foundational paper summaries | 3 | ★★☆☆☆ |
+| **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs: Thanos, OTel migration, maker-checker | 4 | ★★★★☆ |
 
 Depth legend: ★★★★★ = deep, defensible, production-grade · ★★★☆☆ = usable but has gaps · ★★☆☆☆ = index/stub.
 

@@ -29,7 +29,7 @@ A leaderboard measures a model on someone else's distribution. Your eval set mea
 2. **Run the golden set** on each with the same prompt, tools, and retrieval. Report pass rate with confidence intervals per slice.
 3. **Measure cost per successful task**, not cost per token:
    ```
-   cost_per_success = (cost_per_request × attempts + failure_cost × failure_rate) / success_rate
+   cost_per_success = (cost_per_request + failure_cost × (1 − success_rate)) / success_rate
    ```
 4. **Plot the Pareto frontier** of quality vs cost and quality vs p95 latency. Eliminate dominated models.
 5. **Run a canary** on 5–10% of traffic; compare online judge scores, user signals, latency, and cost.
@@ -41,11 +41,11 @@ Assume 2,000 input and 500 output tokens per request, and a human escalation cos
 
 | Model | Price in/out ($/M) | Cost/request | Success | Cost per success (model only) | Cost per success incl. failure |
 |---|---|---:|---:|---:|---:|
-| A (small) | 0.20 / 0.80 | $0.0008 | 72% | $0.0011 | $1.401 |
-| B (mid) | 1.00 / 5.00 | $0.0045 | 88% | $0.0051 | $0.605 |
-| C (frontier) | 5.00 / 25.00 | $0.0225 | 95% | $0.0237 | $0.273 |
+| A (small) | 0.20 / 0.80 | $0.0008 | 72% | $0.0011 | $1.945 |
+| B (mid) | 1.00 / 5.00 | $0.0045 | 88% | $0.0051 | $0.687 |
+| C (frontier) | 5.00 / 25.00 | $0.0225 | 95% | $0.0237 | $0.287 |
 
-Model A looks 28× cheaper per request. Once failure cost is included, **C is 5× cheaper per successful outcome**. This is the calculation that changes the decision — and the one candidates usually skip.
+Model A looks 28× cheaper per request. Once failure cost is included, **C is nearly 7× cheaper per successful outcome**. This is the calculation that changes the decision — and the one candidates usually skip.
 
 If failures are cheap (a draft email), A or B wins. If failures require a human or lose a customer, C wins. The model is not the variable that matters most; the **failure cost** is.
 
@@ -276,7 +276,7 @@ Controls:
 
 > **"A cheaper model looks 28× cheaper per request but quality is 72% vs 95%. What do you do?"**
 >
-> "I compute cost per successful outcome including the cost of failure. If a failure requires a $5 human escalation, the frontier model can be 5× cheaper per success despite costing 28× more per call. If failures are cheap and recoverable, the small model may win. Then I look for a middle path: route the easy 60% to the small model, keep the hard 40% on the frontier, and measure the blended quality on the golden set. The decision is about the failure cost and the routing accuracy, not the sticker price."
+> "I compute cost per successful outcome including the cost of failure. If a failure requires a $5 human escalation, the frontier model can be nearly 7× cheaper per success despite costing 28× more per call. If failures are cheap and recoverable, the small model may win. Then I look for a middle path: route the easy 60% to the small model, keep the hard 40% on the frontier, and measure the blended quality on the golden set. The decision is about the failure cost and the routing accuracy, not the sticker price."
 
 ---
 

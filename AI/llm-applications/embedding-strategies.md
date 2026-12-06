@@ -774,6 +774,6 @@ At 1M new documents/day:
 ## Related Files
 
 - [vector-retrieval-patterns.md](vector-retrieval-patterns.md) — retrieval techniques, re-ranking, ingestion pipelines, evaluation
-- [../technologies/vector-db/README.md](../technologies/vector-db/README.md) — vector database systems selection and architecture
-- [../technologies/vector-db/01-architecture.md](../technologies/vector-db/01-architecture.md) — HNSW/IVF/PQ index algorithms deep-dive
+- [../../technologies/vector-db/README.md](../../technologies/vector-db/README.md) — vector database systems selection and architecture
+- [../../technologies/vector-db/01-architecture.md](../../technologies/vector-db/01-architecture.md) — HNSW/IVF/PQ index algorithms deep-dive
 - [../AI/ai-architecture/rag-system-hld.md](../ai-architecture/rag-system-hld.md) — full RESHADED HLD for production RAG systems

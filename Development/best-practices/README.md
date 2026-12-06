@@ -15,6 +15,7 @@ Principal engineers are not just expected to write good code — they are expect
 | [05-logging-best-practices.md](05-logging-best-practices.md) | Structured logging (JSON), log level standards, MDC correlation, PII/secret exclusions, sampling strategy, log aggregation, retention tiers, Logback config | Logging strategy; GDPR compliance; debugging production incidents |
 | [06-configuration-management.md](06-configuration-management.md) | Secret vs config taxonomy, AWS Secrets Manager, HashiCorp Vault, feature flags (LaunchDarkly/Unleash), validation-at-startup, configuration drift, twelve-factor | Rolling out features safely; secrets management; environment-specific config |
 | [07-engineering-standards.md](07-engineering-standards.md) | Test pyramid, security-by-default (OWASP), threat modelling (STRIDE), dependency management, ADRs, incident management, post-mortems, production readiness checklist | New service launch; incident post-mortem; building engineering culture |
+| [08-testing-strategy.md](08-testing-strategy.md) | Test portfolio (unit/component/contract/integration/E2E), property-based and mutation testing, flaky tests, CI budgets, distributed-systems testing, AI-system testing, coverage policy | Designing a test strategy; fixing a slow/flaky suite; defining the bar for a critical service |
 
 ---
 
@@ -40,6 +41,12 @@ Principal engineers are not just expected to write good code — they are expect
 
 **"A new service is going to production next sprint — what's the checklist?"**
 → [07-engineering-standards.md](07-engineering-standards.md): production readiness checklist (observability, reliability, security, ops)
+
+**"Our test suite takes 45 minutes and flakes 5% of the time"**
+→ [08-testing-strategy.md](08-testing-strategy.md): test portfolio, CI budgets, flaky-test quarantine, mutation testing
+
+**"We are adopting coding agents — how do we review the output?"**
+→ [../code-review/08-ai-generated-code-checklist.md](../code-review/08-ai-generated-code-checklist.md): AI-specific review checklist
 
 ---
 
@@ -74,7 +81,7 @@ Principal engineers are not just expected to write good code — they are expect
 ## Patterns by Concern
 
 ### Quality Assurance
-Code review standards → test pyramid → contract testing → production readiness checklist
+Code review standards → test portfolio → contract testing → mutation testing → production readiness checklist
 
 ### Security
 OWASP Top 10 → threat modelling (STRIDE) → secrets management → input validation → PII protection in logs
