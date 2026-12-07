@@ -1,6 +1,6 @@
 # Improvement Plan — Deep Review, AI Engineering Expansion, and Documentation Repair
 
-> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and two learning-experience pilots done). Health check: **0 errors, 0 warnings** across 737 checked Markdown files.
+> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and two learning-experience pilots done). Health check: **0 errors, 0 warnings** across 744 checked Markdown files.
 > **Scope of the audit:** all Markdown content, directory structure, indexes, links, duplicates, and content depth.
 > **Quality standard:** [CONTRIBUTING.md](CONTRIBUTING.md). **Health check:** `node scripts/repo-health.mjs`.
 
@@ -42,7 +42,7 @@ This pass fixed the front door, added a 10-document AI engineering section, adde
 | HLD | ★★★★★ | ★★★★★ | ★★★★☆ | Classic set complete; next: search/typeahead, payment ledger, crawler |
 | LLD | ★★★★★ | ★★★★☆ | ★★★★☆ | Pattern numbering collisions across subfolders; system-components index |
 | technologies | ★★★★★ | ★★★★☆ | ★★★★★ | Priority deep dives complete; HBase/ScyllaDB/Spanner are lower priority |
-| Architecture | ★★★★☆ | ★★★☆☆ → ★★★★☆ | ★★★★☆ | Distributed-systems index; RFC/ADR examples |
+| Architecture | ★★★★★ | ★★★★★ | ★★★★☆ | Review playbook, decomposition, sagas, and schema design added; next: contract testing, isolation levels, multi-region topology |
 | Development | ★★★★☆ | ★★★★☆ | ★★★★☆ | Testing strategy added; no API versioning/performance docs |
 | Security | ★★★☆☆ | ★★★☆☆ → ★★★★☆ | ★★★☆☆ | AI security labs, supply chain, more hands-on exercises |
 | Leadership | ★★★★☆ | ★★★★☆ | ★★★★☆ | Story bank needs real input; subfolder indexes added |
@@ -246,6 +246,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 | Define the page architecture, visual grammar, and voice | ✅ [AGENTS.md](AGENTS.md) |
 | Write the rollout plan, metrics, and anti-patterns | ✅ [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
 | Pilot on eight flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [News feed](HLD/designs/news-feed.md) + [Chat system](HLD/designs/chat-system.md) + [Ride matching](HLD/designs/ride-matching.md) + [Rate limiter](HLD/designs/rate-limiter.md) + [Video streaming](HLD/designs/video-streaming.md) + [Notification platform](HLD/designs/notification-platform.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
+| Apply the format to Architecture | ✅ [Review playbook](Architecture/architecture-review-playbook.md), [Service decomposition](Architecture/microservices/service-decomposition.md), [Saga orchestration vs choreography](Architecture/microservices/saga-orchestration-vs-choreography.md), [Schema and index design](Architecture/db-design/schema-and-index-design.md) |
 | Convert the next three flagship HLDs | 🔲 |
 | Retrofit the interaction toolkit onto url-shortener, news-feed, chat-system, and ad-click-aggregator | 🔲 |
 | Convert section hubs to learning paths | 🔲 |
