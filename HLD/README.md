@@ -24,6 +24,7 @@ This section is a practice surface, not a catalog. Pick a design, close the file
 | [Collaborative document editing](designs/collaborative-document-editing.md) | Real-time multi-user editing | CRDTs, presence, conflict resolution, persistence |
 | [IAM service](designs/iam-service.md) | Central authorization at scale | Policy model, token lifecycle, consistency, revocation |
 | [Ad click aggregator](designs/ad-click-aggregator.md) | High-volume event ingestion | Streaming aggregation, exactly-once, tiered queries; **reference implementation of the learning format** |
+| [Promotions management](designs/promo-management.md) | 400M evaluations/day, $100M/day | Lifecycle, budget exactness, stacking determinism, reconciliation; **learning-format reference** |
 | [SLO design guide](designs/slo-design-guide.md) | Reliability targets | SLI/SLO/error budgets, burn-rate alerting |
 
 ## AI Infrastructure Designs

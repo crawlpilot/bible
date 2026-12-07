@@ -20,6 +20,7 @@
 | [Collaborative document editing](collaborative-document-editing.md) | Single file | Real-time multi-user | Conflict resolution, presence, persistence |
 | [IAM service](iam-service.md) | Single file | Central authorization | Policy consistency, revocation, token lifecycle |
 | [Ad click aggregator](ad-click-aggregator.md) | Single file, learning format | High-volume events | Exactly-once aggregation, tiered rollups, hot partitions |
+| [Promotions management](promo-management.md) | Single file, learning format | 400M evaluations/day, $100M/day | Budget exactness, stacking determinism, lifecycle |
 | [SLO design guide](slo-design-guide.md) | Guide | Reliability targets | SLI/SLO selection, error budgets, burn-rate alerts |
 
 ## AI Infrastructure Designs
@@ -44,9 +45,10 @@
 9. [IAM service](iam-service.md) — authorization and consistency.
 10. [Rate limiter](rate-limiter.md) — distributed counters, failure semantics, and the interactive learning format.
 11. [Video streaming](video-streaming.md) — media pipeline and CDN economics.
-12. [Collaborative document editing](collaborative-document-editing.md) — CRDTs and real-time.
-13. [Digital bank KYC](digital-bank-kyc/README.md) — workflow, compliance, DR.
-14. AI designs as needed for the role.
+12. [Promotions management](promo-management.md) — money as a domain: lifecycle, budget exactness, stacking.
+13. [Collaborative document editing](collaborative-document-editing.md) — CRDTs and real-time.
+14. [Digital bank KYC](digital-bank-kyc/README.md) — workflow, compliance, DR.
+15. AI designs as needed for the role.
 
 ## How to Use This Section
 
