@@ -4,7 +4,7 @@
 
 This section is a practice surface, not a catalog. Pick a design, close the file, and reproduce the capacity math and the three hardest decisions from memory.
 
-> **Start with the model pages:** [URL shortener](designs/url-shortener.md), [News feed](designs/news-feed.md), [Chat / messaging](designs/chat-system.md), and [Ad click aggregator](designs/ad-click-aggregator.md) demonstrate the three-speed learning format — 60 seconds, 10 minutes, 45 minutes. New designs should follow [AGENTS.md](../AGENTS.md).
+> **Start with the model pages:** [URL shortener](designs/url-shortener.md), [News feed](designs/news-feed.md), [Chat / messaging](designs/chat-system.md), [Ride matching](designs/ride-matching.md), [Rate limiter](designs/rate-limiter.md), [Video streaming](designs/video-streaming.md), and [Ad click aggregator](designs/ad-click-aggregator.md) demonstrate the three-speed learning format — 60 seconds, 10 minutes, 45 minutes. New designs should follow [AGENTS.md](../AGENTS.md).
 
 ---
 
@@ -16,10 +16,10 @@ This section is a practice surface, not a catalog. Pick a design, close the file
 | [URL shortener](designs/url-shortener.md) | 100M links/day, 10B redirects/day | Code allocation, 301 vs 302, cache hierarchy, hot keys, abuse; **learning-format reference** |
 | [News feed](designs/news-feed.md) | 300M DAU, 3B requests/day | Hybrid fanout, two-stage ranking, deletion, cursor stability; **learning-format reference** |
 | [Chat / messaging](designs/chat-system.md) | 100M DAU, 20B messages/day | Per-conversation ordering, delivery, multi-device sync, presence; **learning-format reference** |
-| [Ride matching](designs/ride-matching.md) | 20M rides/day, 1M drivers | H3 geo index, assignment invariant, ETA scoring, surge |
+| [Ride matching](designs/ride-matching.md) | 20M rides/day, 1M drivers | H3 geo index, assignment invariant, ETA scoring, surge; **learning-format reference** |
 | [Notification platform](designs/notification-platform.md) | 1B notifications/day | Policy precedence, dedup, priority isolation, provider failover |
-| [Video streaming](designs/video-streaming.md) | 10M hours/day, 1.2M concurrent | Transcode pipeline, CDN/ABR, DRM, storage tiering, cost |
-| [Rate limiter](designs/rate-limiter.md) | 1M decisions/s | Token bucket, local/global hybrid, overshoot, failure policy |
+| [Video streaming](designs/video-streaming.md) | 10M hours/day, 1.2M concurrent | Transcode pipeline, CDN/ABR, DRM, storage tiering, cost; **learning-format reference** |
+| [Rate limiter](designs/rate-limiter.md) | 1M decisions/s | Token bucket, local/global hybrid, overshoot, failure policy; **learning-format reference** |
 | [Digital bank KYC](designs/digital-bank-kyc/README.md) | Regulated onboarding, multi-step workflow | Workflow engine, compliance, fraud, DR |
 | [Collaborative document editing](designs/collaborative-document-editing.md) | Real-time multi-user editing | CRDTs, presence, conflict resolution, persistence |
 | [IAM service](designs/iam-service.md) | Central authorization at scale | Policy model, token lifecycle, consistency, revocation |

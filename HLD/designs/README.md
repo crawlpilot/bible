@@ -2,7 +2,7 @@
 
 > Every full design in one place. Read the requirements, estimate the numbers yourself, then compare. Each design is calibrated to principal/staff scope.
 
-> **Reference implementations:** [URL shortener](url-shortener.md), [News feed](news-feed.md), [Chat / messaging](chat-system.md), and [Ad click aggregator](ad-click-aggregator.md) use the three-speed learning format — 60-second summary, visual walkthrough, checkpoints, whiteboard drill, and flashcards. Use them as the model for new designs. See [AGENTS.md](../../AGENTS.md).
+> **Reference implementations:** [URL shortener](url-shortener.md), [News feed](news-feed.md), [Chat / messaging](chat-system.md), [Ride matching](ride-matching.md), [Rate limiter](rate-limiter.md), [Video streaming](video-streaming.md), and [Ad click aggregator](ad-click-aggregator.md) use the three-speed learning format — 60-second summary, visual walkthrough, checkpoints, whiteboard drill, and flashcards. Use them as the model for new designs. See [AGENTS.md](../../AGENTS.md).
 
 ## Core Designs
 
@@ -12,10 +12,10 @@
 | [URL shortener](url-shortener.md) | Single file, learning format | 100M links/day, 10B redirects/day | Collision-free code allocation, 500K rps, hot keys |
 | [News feed](news-feed.md) | Single file, learning format | 300M DAU, 3B feed requests/day | Hybrid fanout, ranking latency, stable pagination |
 | [Chat / messaging](chat-system.md) | Single file, learning format | 100M DAU, 20B messages/day | Per-conversation ordering, multi-device sync, presence |
-| [Ride matching](ride-matching.md) | Single file | 20M rides/day, 1M drivers | Geospatial index, one-active-ride invariant |
+| [Ride matching](ride-matching.md) | Single file, learning format | 20M rides/day, 1M drivers | Geospatial index, one-active-ride invariant |
 | [Notification platform](notification-platform.md) | Single file | 1B notifications/day | Preference precedence, dedup, provider failover |
-| [Video streaming](video-streaming.md) | Single file | 10M hours/day, 1.2M concurrent | Transcode pipeline, CDN/ABR, DRM, egress cost |
-| [Rate limiter](rate-limiter.md) | Single file | 1M decisions/s | Local/global accuracy, fail-open policy, hot keys |
+| [Video streaming](video-streaming.md) | Single file, learning format | 10M hours/day, 1.2M concurrent | Transcode pipeline, CDN/ABR, DRM, egress cost |
+| [Rate limiter](rate-limiter.md) | Single file, learning format | 1M decisions/s | Local/global accuracy, fail-open policy, hot keys |
 | [Digital bank KYC](digital-bank-kyc/README.md) | Multi-file (01–06) | Regulated onboarding | Workflow orchestration, compliance, fraud, DR |
 | [Collaborative document editing](collaborative-document-editing.md) | Single file | Real-time multi-user | Conflict resolution, presence, persistence |
 | [IAM service](iam-service.md) | Single file | Central authorization | Policy consistency, revocation, token lifecycle |
@@ -38,11 +38,11 @@
 3. [Movie booking platform](booking-system/README.md) — contention and invariants.
 4. [News feed](news-feed.md) — fanout, ranking, pagination, and the three-speed learning format.
 5. [Chat / messaging](chat-system.md) — ordering, delivery, multi-device sync, and the three-speed learning format.
-6. [Ride matching](ride-matching.md) — geospatial state and assignment consistency.
+6. [Ride matching](ride-matching.md) — geospatial state, assignment consistency, and the interactive learning format.
 7. [Ad click aggregator](ad-click-aggregator.md) — streaming, exactly-once, and the three-speed learning format.
 8. [Notification platform](notification-platform.md) — policy, dedup, provider failover.
 9. [IAM service](iam-service.md) — authorization and consistency.
-10. [Rate limiter](rate-limiter.md) — distributed counters and failure semantics.
+10. [Rate limiter](rate-limiter.md) — distributed counters, failure semantics, and the interactive learning format.
 11. [Video streaming](video-streaming.md) — media pipeline and CDN economics.
 12. [Collaborative document editing](collaborative-document-editing.md) — CRDTs and real-time.
 13. [Digital bank KYC](digital-bank-kyc/README.md) — workflow, compliance, DR.

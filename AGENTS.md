@@ -238,7 +238,7 @@ Only terms a strong engineer from another domain would not know. Ten entries max
 
 | Element | Use it for | Do not use it for |
 |---|---|---|
-| `> [!IMPORTANT]` | The one decision to remember | More than twice per page |
+| `> [!IMPORTANT]` | The one decision to remember | More than one per reading zone |
 | `> [!TIP]` | Intuition, analogy, mnemonic | Generic advice |
 | `> [!WARNING]` | Failure mode, trap, contradiction | Every other paragraph |
 | `> [!NOTE]` | Interview lens, correctness nuance | Long explanations |
@@ -252,6 +252,8 @@ Only terms a strong engineer from another domain would not know. Ten entries max
 ### Callout test
 
 Before adding a callout, ask: **would the reader make a wrong decision without it?** If no, delete it. Callouts are scarce signals, not decoration.
+
+**Budget:** one `> [!IMPORTANT]` per reading zone — the 30-second version, Level 1, Level 2, Level 3 — plus at most one in the 10× section. Hard cap five per page. If a page needs a sixth, the design has more than one central decision and should be split.
 
 ---
 
@@ -550,4 +552,4 @@ A flagship page is done when:
 
 ---
 
-**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md), [HLD/designs/news-feed.md](HLD/designs/news-feed.md), [HLD/designs/chat-system.md](HLD/designs/chat-system.md), and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)
+**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md), [HLD/designs/news-feed.md](HLD/designs/news-feed.md), [HLD/designs/chat-system.md](HLD/designs/chat-system.md), [HLD/designs/ride-matching.md](HLD/designs/ride-matching.md), [HLD/designs/rate-limiter.md](HLD/designs/rate-limiter.md), [HLD/designs/video-streaming.md](HLD/designs/video-streaming.md), and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)

@@ -16,7 +16,7 @@ A working knowledge base for **Principal / Staff Engineer** interviews at FAANG 
 | **4 weeks** | [4-Week Sprint](#4-week-sprint) |
 | **2 days before the loop** | [Interview Day Index](#interview-day-index) |
 | **An AI/LLM interview** | [AI Engineering Track](#ai-engineering-track) |
-| **60 seconds** | [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), or [Ad click aggregator](HLD/designs/ad-click-aggregator.md) — see the three-speed format |
+| **60 seconds** | [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), or [Ad click aggregator](HLD/designs/ad-click-aggregator.md) - see the three-speed format |
 | **10 minutes** | [Repo Map](#repo-map) + the section README closest to your weak spot |
 
 The repo is a set of **indexed sections**. Each section README tells you what exists, what is thin, and the order to read it. Start at the index, not at a random file.
@@ -136,7 +136,17 @@ The repo is being converted from a reference manual into a **three-speed learnin
 | **10 minutes** | Requirements, math, write/read paths, APIs, and checkpoints |
 | **45 minutes** | Deep dives, failure modes, 10× scale, a whiteboard drill, interview questions, and flashcards |
 
-Start with the reference implementations: [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), and [Ad click aggregator](HLD/designs/ad-click-aggregator.md). The page rules are in [AGENTS.md](AGENTS.md); the rollout plan, metrics, and anti-patterns are in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md).
+Start with the reference implementations: [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), and [Ad click aggregator](HLD/designs/ad-click-aggregator.md). The page rules are in [AGENTS.md](AGENTS.md); the rollout plan, metrics, and anti-patterns are in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md).
+
+### Your Learning Path
+
+- [ ] [URL shortener](HLD/designs/url-shortener.md) — cache hierarchy, hot keys, code allocation
+- [ ] [News feed](HLD/designs/news-feed.md) — hybrid fanout, ranking funnel, read-time deletion
+- [ ] [Chat / messaging](HLD/designs/chat-system.md) — per-conversation order, dedup, multi-device sync
+- [ ] [Ride matching](HLD/designs/ride-matching.md) — geospatial index, assignment invariant, surge
+- [ ] [Rate limiter](HLD/designs/rate-limiter.md) — local vs global, overshoot, failure policy
+- [ ] [Video streaming](HLD/designs/video-streaming.md) — transcode pipeline, CDN/ABR, DRM, egress economics
+- [ ] [Ad click aggregator](HLD/designs/ad-click-aggregator.md) — streaming, exactly-once, rollups
 
 > [!TIP]
 > The depth is not going away. The layer changes the order, the visual weight, and the recall loop so you can load the model before the details.
@@ -150,7 +160,7 @@ Start with the reference implementations: [URL shortener](HLD/designs/url-shorte
 | AI engineering discipline layer | ✅ Added (10 docs + runnable eval harness) | Keep evals/observability examples current |
 | AI/LLM HLDs | ✅ Strong (serving, agent platform, eval platform, RAG) | Add GPU fleet scheduling + safety classifier serving |
 | Technologies | ✅ Strong (15 deep dives; priority stubs complete) | Add HBase, ScyllaDB, Spanner as needed |
-| Classic HLD designs | ✅ Strong (7 added; URL shortener + news feed + chat + ad click are learning-format references) | Add search/typeahead and payment ledger |
+| Classic HLD designs | ✅ Strong (7 added; URL shortener + news feed + chat + ride matching + rate limiter + ad click are learning-format references) | Add search/typeahead and payment ledger |
 | Distributed systems | ✅ Deep content, ✅ five worked failure scenarios | Add Jepsen-style validation notes |
 | Development best practices | ✅ Strengthened (testing, AI code review) | Add API versioning and performance engineering |
 | DSA | ✅ Strong playbooks | Expand practical coding drill set |
