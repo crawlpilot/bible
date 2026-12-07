@@ -18,6 +18,7 @@ DDD is a principal engineer interview topic because it directly answers two of t
 | [06-event-storming-and-discovery.md](06-event-storming-and-discovery.md) | Event Storming, Domain Storytelling, stakeholder alignment | Discovering domain boundaries; aligning product and engineering |
 | [07-ddd-microservices-and-teams.md](07-ddd-microservices-and-teams.md) | DDD + Microservices + Team Topologies + Conway's Law | Answering "how many microservices?" and "who owns the data?" |
 | [08-trade-offs-and-anti-patterns.md](08-trade-offs-and-anti-patterns.md) | Anemic Domain Model, God Aggregate, when NOT to use DDD | Demonstrating DDD depth: trade-offs, not just pattern recall |
+| [09-case-study-amazon-ecommerce.md](09-case-study-amazon-ecommerce.md) | Applied DDD end to end: Amazon e-commerce, bounded contexts, aggregates, checkout saga | You need to see the whole toolkit applied to one system |
 
 ---
 

@@ -392,6 +392,117 @@ worse, and Flink keyed state no longer aligns with the partition key.
 </details>
 ```
 
+### Choose (multiple choice)
+
+```markdown
+### Choose the Algorithm
+
+> **Question:** You are limiting a bulk export that must allow a small burst
+> but a strict sustained rate. Which algorithm do you choose?
+
+| Option | Choice |
+|---|---|
+| **A** | Fixed window counter |
+| **B** | Sliding log |
+| **C** | Token bucket with cost-weighted consumption |
+| **D** | Leaky bucket with no burst |
+
+<details>
+<summary>Reveal the answer</summary>
+
+**C.** Token bucket matches the product language, supports cost-weighted
+consumption, and is exact at the configured rate. A allows a 2× boundary
+burst; B is memory-heavy at volume; D forbids the intended burst.
+
+</details>
+```
+
+Four options, one defensible answer, and every distractor is a mistake a strong engineer would actually make. Never use "all of the above".
+
+### Decision fork
+
+Two defensible paths, a recommendation, and the condition that would reverse it. The reader must commit before the reveal.
+
+```markdown
+### Decision Fork: Strict Global or Local Approximate?
+
+> **Choose:** A security team wants an exact global limit on login attempts.
+> Local buckets or a Redis check per request?
+
+<details>
+<summary>Reveal the recommendation</summary>
+
+Strict Redis per request for the login route: low volume, high cost of
+overshoot, 0.5–2 ms is acceptable there. Keep local buckets for the
+high-volume read paths. Reverse this if login volume grows enough that the
+round trip dominates.
+
+</details>
+```
+
+### Debug the design
+
+A broken candidate design with three to five named bugs. The answer lists each bug and the fix, in the order an interviewer would probe them.
+
+```markdown
+### Debug the Design
+
+> **Scenario:** A candidate dedups on `notification_id`, retries the provider
+> five times with no timeout, and shares one email account with marketing.
+
+<details>
+<summary>Reveal the bugs</summary>
+
+1. Dedup on the notification ID fails on the retry path it protects.
+2. Unbounded retries amplify the outage and create duplicates.
+3. A shared account lets a campaign consume the transactional quota.
+
+</details>
+```
+
+### Interviewer interrupt
+
+One hard follow-up in the interviewer's voice, answered in the first person and kept under five sentences. This is the pattern for the question that arrives mid-sentence and derails unprepared candidates.
+
+```markdown
+### Interviewer Interrupt
+
+> **Interviewer:** "Redis is down. Do you fail open or fail closed?"
+
+<details>
+<summary>Model answer</summary>
+
+Neither, globally. Paid traffic fails open with the local bucket enforcing
+the configured rate; anonymous traffic fails closed; login and OTP fail
+closed; quotas reconcile asynchronously.
+
+</details>
+```
+
+### Teach-back challenge
+
+Five prompts after the glossary, each hidden, each phrased as "explain X without notes". The answer is one paragraph and must reference a number.
+
+### One-minute recall
+
+Six numbers, hidden, immediately before the confidence check. If the reader cannot reproduce the numbers, the page did not land.
+
+### Budget per page
+
+| Pattern | Count | Placement |
+|---|---:|---|
+| Predict before you scroll | 1–2 | Level 1, Level 2 |
+| Checkpoint | 4 | After each level |
+| Choose | 1 | Level 2 |
+| Decision fork | 1 | Level 3 |
+| Debug the design | 1 | Level 3 |
+| Interviewer interrupt | 1–2 | Level 3 |
+| Spot the mistake | 1 | Common mistakes |
+| Teach-back | 1 | After the glossary |
+| One-minute recall | 1 | Before the confidence check |
+
+Every interactive block needs a hidden answer, must be answerable from the page alone, and must test a decision rather than a definition.
+
 ### Whiteboard drill
 
 A timed table plus a 1–4 rubric. Include a hidden model outline. The drill should take 45 minutes and mirror a real interview loop.
@@ -502,6 +613,7 @@ A flagship page is done when:
 - [ ] There are **≥ 4 checkpoints** with hidden answers.
 - [ ] There are **≥ 5 interview questions** with model answers and "what earns the point".
 - [ ] There are **≥ 10 flashcards**.
+- [ ] The page carries the full interaction set: predict, choose, decision fork, debug, interviewer interrupt, spot the mistake, teach-back, and one-minute recall.
 - [ ] The cheat card fits on one screen.
 - [ ] Semantic color classes are applied to every Mermaid diagram.
 - [ ] The page starts with a progress tracker and ends with a confidence check.
@@ -552,4 +664,4 @@ A flagship page is done when:
 
 ---
 
-**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md), [HLD/designs/news-feed.md](HLD/designs/news-feed.md), [HLD/designs/chat-system.md](HLD/designs/chat-system.md), [HLD/designs/ride-matching.md](HLD/designs/ride-matching.md), [HLD/designs/rate-limiter.md](HLD/designs/rate-limiter.md), [HLD/designs/video-streaming.md](HLD/designs/video-streaming.md), and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)
+**Reference implementations:** [HLD/designs/url-shortener.md](HLD/designs/url-shortener.md), [HLD/designs/news-feed.md](HLD/designs/news-feed.md), [HLD/designs/chat-system.md](HLD/designs/chat-system.md), [HLD/designs/ride-matching.md](HLD/designs/ride-matching.md), [HLD/designs/rate-limiter.md](HLD/designs/rate-limiter.md), [HLD/designs/video-streaming.md](HLD/designs/video-streaming.md), [HLD/designs/notification-platform.md](HLD/designs/notification-platform.md), and [HLD/designs/ad-click-aggregator.md](HLD/designs/ad-click-aggregator.md)

@@ -53,3 +53,4 @@ Use `/adr [decision]` with Claude to generate a complete ADR.
 | [microservices/README.md](microservices/README.md) | Sidecar pattern with Envoy, OpenTelemetry, and Consul |
 | [distributed-systems/README.md](distributed-systems/README.md) | Consistency, consensus, replication, time, idempotency, failure detection, and five worked failure scenarios |
 | [ddd/README.md](ddd/README.md) | Domain-Driven Design: strategic, tactical, and organizational patterns |
+| [ddd/09-case-study-amazon-ecommerce.md](ddd/09-case-study-amazon-ecommerce.md) | Applied DDD: seven meanings of "product", context map, aggregates, checkout saga |

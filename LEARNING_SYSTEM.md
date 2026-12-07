@@ -2,7 +2,7 @@
 
 > The repository has depth. This is the layer that makes the depth learnable.
 
-**Status:** Pilots complete on [URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), [Ride Matching](HLD/designs/ride-matching.md), [Rate Limiter](HLD/designs/rate-limiter.md), [Video Streaming](HLD/designs/video-streaming.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.<br>
+**Status:** Pilots complete on [URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), [Ride Matching](HLD/designs/ride-matching.md), [Rate Limiter](HLD/designs/rate-limiter.md), [Video Streaming](HLD/designs/video-streaming.md), [Notification Platform](HLD/designs/notification-platform.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md). Rollout in progress.<br>
 **Canonical rules for writers:** [AGENTS.md](AGENTS.md)<br>
 **Quality bar:** [CONTRIBUTING.md](CONTRIBUTING.md)
 
@@ -167,16 +167,17 @@ Consistency is what makes a long page feel short. Every element has one job.
 
 ### Phase A — Pilot (complete)
 
-[URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), [Ride Matching](HLD/designs/ride-matching.md), [Rate Limiter](HLD/designs/rate-limiter.md), [Video Streaming](HLD/designs/video-streaming.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) are the reference implementations. Each demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
+[URL Shortener](HLD/designs/url-shortener.md), [News Feed](HLD/designs/news-feed.md), [Chat / Messaging](HLD/designs/chat-system.md), [Ride Matching](HLD/designs/ride-matching.md), [Rate Limiter](HLD/designs/rate-limiter.md), [Video Streaming](HLD/designs/video-streaming.md), [Notification Platform](HLD/designs/notification-platform.md), and [Ad Click Aggregator](HLD/designs/ad-click-aggregator.md) are the reference implementations. Each demonstrates all twelve blocks, four checkpoints, five interview questions, twelve flashcards, a whiteboard drill, and a cheat card.
+
+Four of the eight — ride matching, rate limiter, video streaming, and notification platform — also carry the full interaction set: predict, choose, decision fork, debug the design, interviewer interrupt, spot the mistake, teach-back, and one-minute recall. The other four predate the toolkit and are queued for a retrofit pass. The patterns and their per-page budget are specified in [AGENTS.md section 6](AGENTS.md#6-interaction-patterns).
 
 ### Phase B — Flagship HLDs (next)
 
-Convert the next four flagship HLDs:
+Convert the next three flagship HLDs:
 
-1. Notification platform
-2. LLM serving
-3. RAG system
-4. Booking system
+1. LLM serving
+2. RAG system
+3. Booking system
 
 Each conversion is a **restructure**, not a rewrite of the facts. The deep content stays; the entry ramp and recall loop are added.
 

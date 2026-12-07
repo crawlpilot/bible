@@ -2,7 +2,7 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~190,000 lines across 738 documents.** Built for depth, not coverage theatre.
+**~190,000 lines across 739 documents.** Built for depth, not coverage theatre.
 
 [![Docs health](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml/badge.svg)](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml)
 
@@ -16,7 +16,7 @@ A working knowledge base for **Principal / Staff Engineer** interviews at FAANG 
 | **4 weeks** | [4-Week Sprint](#4-week-sprint) |
 | **2 days before the loop** | [Interview Day Index](#interview-day-index) |
 | **An AI/LLM interview** | [AI Engineering Track](#ai-engineering-track) |
-| **60 seconds** | [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), or [Ad click aggregator](HLD/designs/ad-click-aggregator.md) - see the three-speed format |
+| **60 seconds** | [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), [Notification platform](HLD/designs/notification-platform.md), or [Ad click aggregator](HLD/designs/ad-click-aggregator.md) - see the three-speed format |
 | **10 minutes** | [Repo Map](#repo-map) + the section README closest to your weak spot |
 
 The repo is a set of **indexed sections**. Each section README tells you what exists, what is thin, and the order to read it. Start at the index, not at a random file.
@@ -136,7 +136,7 @@ The repo is being converted from a reference manual into a **three-speed learnin
 | **10 minutes** | Requirements, math, write/read paths, APIs, and checkpoints |
 | **45 minutes** | Deep dives, failure modes, 10× scale, a whiteboard drill, interview questions, and flashcards |
 
-Start with the reference implementations: [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), and [Ad click aggregator](HLD/designs/ad-click-aggregator.md). The page rules are in [AGENTS.md](AGENTS.md); the rollout plan, metrics, and anti-patterns are in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md).
+Start with the reference implementations: [URL shortener](HLD/designs/url-shortener.md), [News feed](HLD/designs/news-feed.md), [Chat / messaging](HLD/designs/chat-system.md), [Ride matching](HLD/designs/ride-matching.md), [Rate limiter](HLD/designs/rate-limiter.md), [Video streaming](HLD/designs/video-streaming.md), [Notification platform](HLD/designs/notification-platform.md), and [Ad click aggregator](HLD/designs/ad-click-aggregator.md). The page rules are in [AGENTS.md](AGENTS.md); the rollout plan, metrics, and anti-patterns are in [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md).
 
 ### Your Learning Path
 
@@ -146,6 +146,7 @@ Start with the reference implementations: [URL shortener](HLD/designs/url-shorte
 - [ ] [Ride matching](HLD/designs/ride-matching.md) — geospatial index, assignment invariant, surge
 - [ ] [Rate limiter](HLD/designs/rate-limiter.md) — local vs global, overshoot, failure policy
 - [ ] [Video streaming](HLD/designs/video-streaming.md) — transcode pipeline, CDN/ABR, DRM, egress economics
+- [ ] [Notification platform](HLD/designs/notification-platform.md) — policy precedence, dedup, priority isolation, provider failover
 - [ ] [Ad click aggregator](HLD/designs/ad-click-aggregator.md) — streaming, exactly-once, rollups
 
 > [!TIP]
