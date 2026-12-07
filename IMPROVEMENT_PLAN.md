@@ -1,6 +1,6 @@
 # Improvement Plan — Deep Review, AI Engineering Expansion, and Documentation Repair
 
-> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and two learning-experience pilots done). Health check: **0 errors, 0 warnings** across 744 checked Markdown files.
+> **Status:** Phase 1 complete; Phase 2 in progress (reference cheatsheets, five distributed-systems failure scenarios, and two learning-experience pilots done). Health check: **0 errors, 0 warnings** across 746 checked Markdown files.
 > **Scope of the audit:** all Markdown content, directory structure, indexes, links, duplicates, and content depth.
 > **Quality standard:** [CONTRIBUTING.md](CONTRIBUTING.md). **Health check:** `node scripts/repo-health.mjs`.
 
@@ -247,6 +247,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 | Write the rollout plan, metrics, and anti-patterns | ✅ [LEARNING_SYSTEM.md](LEARNING_SYSTEM.md) |
 | Pilot on eight flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [News feed](HLD/designs/news-feed.md) + [Chat system](HLD/designs/chat-system.md) + [Ride matching](HLD/designs/ride-matching.md) + [Rate limiter](HLD/designs/rate-limiter.md) + [Video streaming](HLD/designs/video-streaming.md) + [Notification platform](HLD/designs/notification-platform.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
 | Apply the format to Architecture | ✅ [Review playbook](Architecture/architecture-review-playbook.md), [Service decomposition](Architecture/microservices/service-decomposition.md), [Saga orchestration vs choreography](Architecture/microservices/saga-orchestration-vs-choreography.md), [Schema and index design](Architecture/db-design/schema-and-index-design.md) |
+| Apply the format to Body of Work | ✅ [Case-study playbook](Body_Of_Work/case-study-playbook.md), [Template](Body_Of_Work/case-study-template.md), [Thanos case study](Body_Of_Work/thanos-global-metrics-platform.md) |
 | Convert the next three flagship HLDs | 🔲 |
 | Retrofit the interaction toolkit onto url-shortener, news-feed, chat-system, and ad-click-aggregator | 🔲 |
 | Convert section hubs to learning paths | 🔲 |

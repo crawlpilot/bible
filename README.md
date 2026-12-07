@@ -2,7 +2,7 @@
 
 A working knowledge base for **Principal / Staff Engineer** interviews at FAANG and FAANG-adjacent companies (Meta, Google, Amazon, Apple, Netflix, Microsoft, Uber, Stripe, Anthropic, OpenAI). It is not a link dump. Every section is written to be defended in an interview: concrete numbers, explicit trade-offs, failure modes, and a stated recommendation.
 
-**~190,000 lines across 745 documents.** Built for depth, not coverage theatre.
+**~190,000 lines across 746 documents.** Built for depth, not coverage theatre.
 
 [![Docs health](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml/badge.svg)](https://github.com/crawlpilot/bible/actions/workflows/docs-health.yml)
 
@@ -42,7 +42,7 @@ The repo is a set of **indexed sections**. Each section README tells you what ex
 | **[languages](languages/README.md)** | Java, Kotlin, Python internals and idioms | 21 | ★★★★☆ |
 | **[Reference](Reference/cheatsheets/README.md)** | Command and API cheatsheets: Redis, Kafka, SQL, Kubernetes, HTTP | 34 | ★★★★★ |
 | **[research_papers](research_papers/README.md)** | Foundational paper summaries | 3 | ★★☆☆☆ |
-| **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs: Thanos, OTel migration, maker-checker | 4 | ★★★★☆ |
+| **[Body_Of_Work](Body_Of_Work/README.md)** | Real production programs written as evidence: Thanos, OTel migration, maker-checker, plus the case-study method and template | 6 | ★★★★☆ |
 
 Depth legend: ★★★★★ = deep, defensible, production-grade · ★★★☆☆ = usable but has gaps · ★★☆☆☆ = index/stub.
 
@@ -176,7 +176,7 @@ The maintained backlog lives in [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md). It r
 
 - **File naming:** `NN-kebab-case.md` inside a numbered series; descriptive kebab-case otherwise.
 - **Designs:** `HLD/designs/<system>/` for multi-file designs, `HLD/designs/<system>.md` for single-file designs.
-- **ADRs:** `Architecture/decisions/adr-<decision>.md`, numbered in the [ADR index](Architecture/README.md#adr-index).
+- **ADRs:** `Architecture/decisions/adr-<decision>.md`, numbered in the [ADR index](Architecture/decisions/README.md).
 - **Links:** relative Markdown links only. CI-style link checking is described in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Diagrams:** Mermaid preferred; ASCII acceptable when it renders better in a terminal.
 - **Learning format:** flagship pages follow the three-speed contract in [AGENTS.md](AGENTS.md).

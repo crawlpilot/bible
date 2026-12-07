@@ -189,17 +189,17 @@ Error rate for payment-service exceeds 1% sustained over 5 minutes.
 SLO impact: At 1% error rate, 30-day error budget burns in ~48 hours.
 
 ## Immediate check
-1. Open [payment-service dashboard](#link)
+1. Open the payment-service dashboard (its URL is in the alert annotation)
 2. Check which endpoint is erroring (breakdown by `endpoint` label)
 3. Check if Stripe status page shows incidents: https://status.stripe.com
 
 ## Most common causes + fixes
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| All endpoints + Stripe latency spike | Stripe API degraded | Enable fallback payment processor (runbook: #stripe-fallback) |
+| All endpoints + Stripe latency spike | Stripe API degraded | Enable the fallback payment processor (fallback runbook, linked from the alert) |
 | Single endpoint + connection pool full | DB connection exhaustion | Restart 1 instance → watch for recovery; then investigate pool leak |
 | 401s from payment-service to fraud-api | fraud-api token rotated | Check fraud-api secret in Vault; rotate payment-service secret |
-| Spike right after deploy | Code regression | Roll back via [rollback runbook](#link) |
+| Spike right after deploy | Code regression | Roll back via the rollback runbook linked from the alert annotation |
 
 ## Escalation
 - 10 min: No resolution → page payment-service team lead

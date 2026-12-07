@@ -62,7 +62,7 @@ Seat Selection  →  [Redis Lock]  →  [DB Lock]  →  Payment  →  [DB Confir
    → See [03 — Seat Locking Design § Flash Sale Contention](03-seat-locking-design.md#flash-sale-contention)
 
 3. **"Payment gateway confirmed payment but your DB update failed — what now?"**  
-   → See [05 — Payment & Rollback § Partial Failure Scenarios](05-payment-failure-rollback.md#partial-failure-scenarios)
+   → See [05 — Payment & Rollback § Payment Failure Scenarios](05-payment-failure-rollback.md#payment-failure-scenarios)
 
 4. **"How do you show seats as 'being selected' without booking them?"**  
    → See [04 — Booking Flow § In-Transit Seat Display](04-booking-flow.md#in-transit-seat-display)
