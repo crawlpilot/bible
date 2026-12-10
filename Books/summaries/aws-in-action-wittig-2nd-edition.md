@@ -1,1192 +1,797 @@
 # Amazon Web Services in Action, 2nd Edition
-**Authors:** Andreas Wittig & Michael Wittig  
-**Publisher:** Manning Publications, 2018  
-**Relevance:** Principal Engineer interviews — AWS service internals, architecture patterns, infrastructure automation, security, cost management
 
----
+> **One-line tension.** Twenty managed services, one bill, and the design question that survives every AWS release: which boundary, which failure domain, and what does it cost at 10×.
 
-## Why This Book Matters at Principal Level
+**Book card:** Andreas Wittig and Michael Wittig · Manning, 2018 (2nd edition) · Cloud architecture · **Tier B** · **60 sec / 10 min / 45 min**
+**Best for:** AWS system design rounds, landing-zone and VPC reviews, failure-domain and cost questions.
+**Skip if:** You need current prices, quotas, or instance types. This is a 2018 baseline; use it for the decision structure and verify the numbers against current AWS documentation.
+**Prerequisites:** [AWS service map](../../CloudArchitecture/aws/README.md) · [VPC networking](../../CloudArchitecture/aws/vpc-networking.md) · [IAM](../../CloudArchitecture/aws/iam.md)
 
-Most AWS documentation tells you *what* a service does. This book tells you *how to wire services together* and *why* a particular design beats alternatives. The Wittig brothers were AWS consultants — every chapter reflects real trade-offs from production systems, not toy demos. Read it to answer interview questions like: "Walk me through your VPC design" or "How did you harden IAM in your org?" with precise operational knowledge, not vague platitudes.
+### Your Progress
 
----
+- [ ] 60-second version
+- [ ] The book's operating model
+- [ ] The four tour clusters
+- [ ] The decision toolkit
+- [ ] Application drills
+- [ ] Flashcards
 
-## Part 1: Getting Started
+## Choose Your Depth
 
-### Chapter 1 — What Is Amazon Web Services?
+| Time | Read | You will be able to |
+|---|---|---|
+| 60 sec | [The 60-second version](#the-60-second-version) | State the three boundaries every AWS design must draw |
+| 10 min | [The 10-minute tour](#the-10-minute-tour) | Choose a network layout, compute type, data service, and failure strategy |
+| 45 min | [The 45-minute defense](#the-45-minute-defense) | Defend blast radius, AZ failure arithmetic, and cost choices under follow-ups |
 
-#### The Core Value Proposition
-AWS operates on the premise that compute, storage, and networking are commodities. Rather than buying hardware, you rent capacity by the second. This fundamentally changes cost structure: CapEx becomes OpEx, infrastructure becomes code, and teams can experiment at near-zero marginal cost.
+## The 60-Second Version
 
-**Global Infrastructure (2018 baseline, still the mental model):**
+### The Problem the Book Answers
+
+AWS documentation explains what each service does. It does not explain how to wire services together, which failure domain a choice creates, or why one design beats another. The gap appears in review: a candidate lists services and cannot say what happens when an AZ or a quota fails.
+
+### The Central Claim
+
+The cloud is a different building model, not a different data center. Infrastructure is code, managed services replace self-operated ones, and hardware failure is normal operation. Every choice trades operational burden, blast radius, and cost.
+
+### The Mechanism in Three Moves
+
+1. **Draw the boundary.** Account, VPC, subnet tier, security group, and IAM role define what can reach what.
+2. **Choose the managed primitive.** Compute, storage, database, and queue follow from the access pattern and the failure the business can tolerate.
+3. **Design for failure and cost.** Multi-AZ capacity, idempotent retries, queue decoupling, purchasing model, and quota headroom are part of the design.
+
+### The Strongest Counterargument
+
+The book is a 2018 snapshot. Instance types, prices, and quotas have moved. Its durable content is the decision structure and the failure arithmetic, not the price sheet. Verify every number before quoting it.
+
+### One Sentence
+
+Put every workload behind a boundary you can audit, a failure domain you can survive, and a bill you can explain.
+
+> [!IMPORTANT]
+> The central decision: choose the failure domain first, then the managed service that fits inside it. A service list is not an architecture.
+
+### The Five Numbers That Matter
+
+| Number | Value | Why it matters |
+|---|---:|---|
+| Infrastructure layers | 3 | Region, Availability Zone, edge location. Each is a different failure domain. |
+| S3 storage classes | 7 | Durability, availability, minimum storage duration, and retrieval time drive the archival choice. |
+| EC2 purchasing options | 6 | On-Demand, Reserved, Savings Plans, Spot, Dedicated Host, and the baseline define the cost curve. |
+| Fault-tolerance principles | 6 | Accept failure, idempotency, retry with jitter, circuit breaker, graceful degradation, chaos testing. |
+| Cost levers | 4 | Right-sizing, purchasing model, idle resources, storage tier. |
+
+## The Book's Operating Model
+
+```mermaid
+flowchart LR
+    A[Workload and SLA] -->|defines| B[Account, VPC, IAM]
+    B -->|permits| C[Compute choice]
+    C -->|reads and writes| D[Managed data service]
+    D -->|decoupled by| E[Queue and events]
+    E -->|observed by| F[CloudWatch and cost]
+    G[AZ failure] -.->|breaks| D
+    G -.->|drains| E
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+    classDef risk fill:#FFEBEE,stroke:#E53935,color:#B71C1C
+
+    class A client
+    class B,C write
+    class D storage
+    class E,F read
+    class G risk
 ```
-Region         → Independent geographic deployment (e.g., us-east-1, eu-west-1)
-  Availability Zone (AZ) → Isolated data center(s) within a region; distinct power/network
-    Edge Location → CDN PoP for CloudFront; DNS for Route 53 — 150+ globally
-```
 
-- **Regions** are fully independent. A failure in us-east-1 does not affect eu-west-1.
-- **AZs** within a region are connected by low-latency, high-bandwidth links but isolated for failures (separate power grids, facilities). This is the unit of redundancy for almost all multi-AZ architectures.
-- **Edge Locations** serve cached content from CloudFront and handle Route 53 DNS — orders of magnitude more PoPs than regions.
+The solid path is the build order. The dotted edge is the test every design must pass: when one AZ disappears, what keeps serving?
 
-#### Pricing Model
-AWS charges per unit of consumption — no upfront hardware cost:
-- **EC2:** per-second billing (Linux), hourly (Windows)
-- **S3:** per GB stored + per request
-- **RDS:** per instance-hour + storage
-- **Data transfer:** within AZ free, cross-AZ $0.01/GB, cross-region $0.02–0.09/GB, to internet $0.09/GB (first 10 TB)
+### The Three Hard Problems
 
-**Free Tier:** 12-month trial includes 750h/month t2.micro EC2, 5 GB S3, 20 GB RDS. Useful for learning but watch for charges when tier expires.
+| Problem | The naive answer | The principal answer |
+|---|---|---|
+| Where the boundary sits | One account, one VPC, security groups open to CIDR ranges | Account per environment, three subnet tiers, security groups that reference other security groups |
+| How to survive an AZ | Two AZs with the same capacity as one | Provision 2× per AZ or set the ASG minimum to 2 per AZ; make clients retry through a 60–120 s RDS failover |
+| How to use Spot safely | Move batch to Spot and hope | Buffer work in SQS, make every consumer idempotent, use a mixed-fleet ASG, handle the 2-minute warning |
 
-#### The Shared Responsibility Model
-This is a principal engineer concept: AWS and you divide security responsibilities.
+## The 10-Minute Tour
 
-```
-AWS responsibility ("security OF the cloud"):
-  Physical infrastructure, network hardware, hypervisor, managed service patching
-  (e.g., RDS engine patching, Lambda runtime security)
+Read the four clusters in order. Each has a decision table and a collapsed reference with the service numbers, configuration rules, and failure details.
 
-Your responsibility ("security IN the cloud"):
-  Guest OS patching (EC2), IAM configuration, network (SG/NACL/VPC), application security
-  Data encryption (at rest + in transit), access logging, compliance controls
-```
+### Cluster 1 — Boundary: Accounts, Network, Identity (Chapters 1, 3, 4, 6)
 
-Misunderstanding this boundary causes security gaps. Example: AWS patches the RDS engine; you are responsible for not leaving the DB in a public subnet.
+| Idea | Mechanism | Use when | Misuse |
+|---|---|---|---|
+| Global infrastructure | Region, AZ, edge location; 150+ edge locations in the 2018 baseline | Placing any workload | Treating an AZ as a rack, or a region as a backup |
+| Shared responsibility | AWS secures the cloud; you secure what you put in it | Any compliance or security review | Assuming managed services remove your configuration duty |
+| IAM evaluation | Implicit deny, explicit allow, explicit deny wins, SCP caps the account | Every API call | Granting a role `*` because the policy is hard to model |
+| VPC layout | `/16` VPC, three `/24` subnet tiers per AZ, route tables per tier | Every production workload | Putting the database in a public subnet |
+| Security group chaining | ALB SG → app SG → database SG | Any multi-tier service | Opening the database to a CIDR range |
+| CloudFormation | Template as the spec; change sets before apply; drift is an incident | Repeatable infrastructure | Console changes that bypass the template |
 
----
+<details>
+<summary>Reference tour — global infrastructure, EC2, CloudFormation, IAM, VPC</summary>
 
-### Chapter 2 — A Simple Example: WordPress in Five Minutes
+#### Global infrastructure and pricing
 
-This chapter walks through deploying WordPress end-to-end on AWS using CloudFormation — the book's first exposure to infrastructure as code. The practical lesson:
+| Layer | Definition | Failure behavior |
+|---|---|---|
+| Region | Independent geographic deployment such as `us-east-1` or `eu-west-1` | A failure in one region does not affect another |
+| Availability Zone | Isolated data center group inside a region, with distinct power and network | The unit of redundancy for multi-AZ designs |
+| Edge location | CDN point of presence for CloudFront and Route 53 DNS; 150+ globally | Serves cached content and DNS, not compute |
 
-**Architecture deployed:**
-```
-Internet → ELB → EC2 (WordPress, PHP, Apache) → RDS MySQL (Multi-AZ)
-                ↕
-               EBS (storage for uploads)
-               ElastiCache (session/object cache)
-```
+AWS bills consumption, not hardware. EC2 is per second on Linux and hourly on Windows; S3 charges per GB stored plus per request; RDS charges per instance-hour plus storage. Data transfer is free inside an AZ, $0.01/GB across AZs, $0.02–0.09/GB across regions, and $0.09/GB to the internet for the first 10 TB. The 12-month free tier includes 750 h/month of `t2.micro`, 5 GB of S3, and 20 GB of RDS.
 
-**Key lessons from this chapter:**
-1. **CloudFormation templates are the spec** — the YAML/JSON file is the authoritative description of your infrastructure. Drift = risk.
-2. **Resources have dependencies** — CloudFormation handles ordering. EC2 waits for RDS; ELB waits for EC2. Declare `DependsOn` only when CloudFormation can't infer the dependency.
-3. **Stacks fail atomically** — if any resource fails to create, the stack rolls back. This all-or-nothing behavior means partial infrastructure states don't linger.
-4. **Outputs expose resources** — `Outputs` section exports the ELB DNS name, RDS endpoint, etc. for other stacks or humans to consume.
+**Shared responsibility.** AWS owns physical infrastructure, network hardware, the hypervisor, and patching of managed services such as the RDS engine and the Lambda runtime. You own guest OS patching on EC2, IAM configuration, VPC and security group design, application security, encryption at rest and in transit, access logging, and compliance controls. AWS patches the RDS engine; you are still responsible for not leaving the database in a public subnet.
 
----
-
-## Part 2: Building Virtual Infrastructure with Servers and Networking
-
-### Chapter 3 — Using Virtual Machines: EC2
-
-#### Instance Families and Types
-EC2 instance families map to workload profiles. Choosing wrong is expensive:
+#### EC2
 
 | Family | Optimized for | Examples | Use case |
-|--------|--------------|----------|----------|
-| General Purpose (T, M) | Balanced CPU/RAM | t3.medium, m6g.large | Web servers, app servers |
-| Compute Optimized (C) | High CPU | c6i.2xlarge | Batch, ML inference, gaming |
-| Memory Optimized (R, X) | High RAM | r6g.8xlarge, x2idn | In-memory DB, analytics |
-| Storage Optimized (I, D) | NVMe SSD / HDD | i4i.xlarge, d2.8xlarge | Distributed FS, data warehouses |
-| Accelerated (P, G, Inf) | GPU / FPGA | p4d.24xlarge, g5.xlarge | ML training, rendering |
-| High Memory (u-) | 3-24 TB RAM | u-24tb1.metal | SAP HANA, in-memory DBs |
+|---|---|---|---|
+| General purpose (T, M) | Balanced CPU and RAM | `t3.medium`, `m6g.large` | Web and application servers |
+| Compute optimized (C) | High CPU | `c6i.2xlarge` | Batch, ML inference, gaming |
+| Memory optimized (R, X) | High RAM | `r6g.8xlarge`, `x2idn` | In-memory databases, analytics |
+| Storage optimized (I, D) | NVMe SSD or HDD | `i4i.xlarge`, `d2.8xlarge` | Distributed file systems, data warehouses |
+| Accelerated (P, G, Inf) | GPU or FPGA | `p4d.24xlarge`, `g5.xlarge` | ML training, rendering |
+| High memory (u-) | 3–24 TB RAM | `u-24tb1.metal` | SAP HANA, in-memory databases |
 
-**Graviton (ARM64):** AWS-designed ARM processor, 20% cheaper per vCPU-hour and up to 40% better price-performance than x86 equivalents. Use for workloads without x86-only dependencies (most modern stacks).
+Graviton is AWS's ARM processor: 20% cheaper per vCPU-hour and up to 40% better price-performance than x86 equivalents, for workloads without x86-only dependencies. The book's sizing heuristic starts at `m6g.large` (2 vCPU, 8 GB) and scales vertically to `m6g.4xlarge` (16 vCPU, 64 GB) before horizontal scaling.
 
-**Sizing heuristic for interviews:** Start at m6g.large (2 vCPU, 8 GB), vertical-scale to m6g.4xlarge (16 vCPU, 64 GB) before horizontal scaling becomes necessary. Measure before sizing.
+Three AMI types: AWS-managed (Amazon Linux 2023, Ubuntu, Windows Server), Marketplace images from vendors, and custom golden AMIs with pre-installed agents, hardening, and compliance controls. Golden AMIs are built monthly through EC2 Image Builder (Packer is the open-source alternative) with the CloudWatch agent, SSM agent, certificates, and patches baked in. They remove per-instance bootstrap time and enforce consistency.
 
-#### Amazon Machine Images (AMIs)
+Lifecycle: `Pending → Running → [Stopping → Stopped → Pending]` or `Shutting-down → Terminated`. Stop and start moves the instance to a new host and changes the public IP. Reboot keeps the host and the IP. Hibernate saves memory to EBS and requires an encrypted root volume and less than 150 GB of RAM. Terminate deletes the root EBS volume by default and always loses instance-store data.
 
-An AMI is a template containing the OS, software, and configuration for an EC2 instance. Three types:
+| Purchasing option | Discount | Commitment | Interruption risk | Use case |
+|---|---|---|---|---|
+| On-Demand | 0% | None | None | Unpredictable or short-term |
+| Reserved, 1 year, no upfront | ~30% | 1 year | None | Steady-state baseline |
+| Reserved, 3 years, all upfront | ~60% | 3 years | None | Long-lived, cost-sensitive |
+| Compute Savings Plans | Up to 66% | 1–3 years | None | Flexible, covers Lambda, Fargate, and EC2 |
+| Spot | Up to 90% | None | 2-minute warning | Fault-tolerant batch and stateless workers |
+| Dedicated Host | Higher | 1–3 years optional | None | Windows or SQL Server licensing, compliance |
 
-1. **AWS-managed AMIs** — Amazon Linux 2023, Ubuntu, Windows Server. Start here.
-2. **Marketplace AMIs** — pre-built by vendors (Nginx Plus, F5 BIG-IP, etc.). Convenient but can be expensive.
-3. **Custom AMIs (Golden AMIs)** — your org's base image with pre-installed agents, hardened OS configuration, compliance controls. Built via EC2 Image Builder pipeline (packer is the OSS alternative).
+Spot strategy: buffer work in SQS, run a mixed-fleet ASG with an On-Demand base plus Spot capacity, and never put leader nodes, databases, stateful services, or latency-sensitive user paths on Spot.
 
-**Golden AMI pattern:** Build monthly (security patches), bake in: CloudWatch agent, SSM agent, custom certificates, compliance hardening. All EC2 instances in org launch from this AMI. Eliminates per-instance bootstrap time and ensures consistency.
+User data runs once at first launch as root and should stay minimal; long bootstrap scripts slow autoscaling because time-to-healthy grows. Instance metadata is served at `169.254.169.254`. IMDSv1 is vulnerable to SSRF; enforce IMDSv2, which requires a `PUT` request for a session token, through instance metadata options or an organization SCP.
 
-#### Instance Lifecycle
-```
-Pending → Running → [Stopping → Stopped → Pending]
-                  ↘ Shutting-down → Terminated (permanent)
-```
+Placement groups: cluster for lowest latency on the same rack (requires enhanced networking and can fail on insufficient capacity), spread for maximum isolation, and partition for rack-aware systems such as Kafka, Cassandra, and HDFS.
 
-- **Stop/Start:** Instance moves to a new physical host; public IP changes (use Elastic IP or ELB DNS to avoid dependency on IP).
-- **Reboot:** Same physical host; public IP preserved.
-- **Hibernate:** Memory contents saved to EBS; instance resumes from that state. Prerequisite: encrypted EBS root volume, <150 GB RAM.
-- **Terminate:** Instance deleted; root EBS volume deleted (by default). Data on instance store lost immediately.
+#### CloudFormation and the CLI
 
-#### Purchasing Options — The Cost Dimension Every Principal Must Know
+The CLI shape is `aws <service> <operation> [--options]`. Operational commands from the book:
 
-| Option | Discount vs On-Demand | Commitment | Interruption risk | Use case |
-|--------|----------------------|-----------|------------------|----------|
-| On-Demand | 0% | None | None | Unpredictable, short-term |
-| Reserved (1-yr, no upfront) | ~30% | 1 year | None | Steady-state baseline |
-| Reserved (3-yr, all upfront) | ~60% | 3 years | None | Long-lived, cost-sensitive |
-| Savings Plans (Compute) | Up to 66% | 1–3 years | None | Flexible (covers Lambda, Fargate, EC2) |
-| Spot | Up to 90% | None | 2-min warning | Fault-tolerant batch, stateless |
-| Dedicated Host | Higher | 1–3 years optional | None | Licensing (Windows/SQL Server), compliance |
-
-**Spot strategy for principal engineers:** Design batch jobs and stateless workers to handle Spot interruptions via SQS. Use mixed fleet ASG (On-Demand base + Spot additional capacity). Never use Spot for: leader nodes, databases, stateful services, or latency-sensitive user-facing services.
-
-#### User Data & Instance Metadata
-
-**User data script** runs once at first launch (as root):
-```bash
-#!/bin/bash
-yum update -y
-yum install -y httpd
-systemctl start httpd
-```
-
-**Best practices:** Keep user data minimal. Install software in AMI (pre-bake). Use user data only for last-mile config (inject environment-specific values). Long bootstrap scripts = long time to healthy = slow autoscaling.
-
-**Instance Metadata Service (IMDS):**
-```
-curl http://169.254.169.254/latest/meta-data/instance-id
-curl http://169.254.169.254/latest/meta-data/iam/security-credentials/MyRole
-```
-
-- IMDSv1 is vulnerable to SSRF attacks (attacker can access metadata via server-side request forgery).
-- **Always enforce IMDSv2** (requires session token, `PUT` request for token): blocks SSRF exploitation.
-- IMDSv2 enforcement via instance metadata options or organization-level SCP.
-
-#### Placement Groups
-
-| Type | Behavior | Use case |
-|------|----------|----------|
-| **Cluster** | Instances on same physical rack, lowest latency | HPC, tightly coupled distributed computing |
-| **Spread** | Instances on different racks, max isolation | Critical instances, HA |
-| **Partition** | Groups of instances on separate racks | Kafka, Cassandra, HDFS — rack-aware apps |
-
-Cluster placement group: must use instance types with enhanced networking (ENA). If insufficient capacity, request fails — plan for this in HPC environments.
-
----
-
-### Chapter 4 — Infrastructure as Code: CLI, SDKs, CloudFormation
-
-#### AWS CLI
-Structure: `aws <service> <operation> [--options]`
-
-Key operational commands:
 ```bash
 aws ec2 describe-instances --filters "Name=instance-state-name,Values=running"
 aws s3 sync ./dist s3://my-bucket/ --delete
 aws cloudformation deploy --template-file template.yaml --stack-name my-stack
-aws sts get-caller-identity   # verify which identity is making API calls
+aws sts get-caller-identity
 ```
 
-**Named profiles** (`~/.aws/credentials`): switch between accounts/roles. Use `AWS_PROFILE` env var or `--profile` flag. Use `aws-vault` for secure credential storage in production.
+Named profiles in `~/.aws/credentials` switch accounts and roles through `AWS_PROFILE` or `--profile`; `aws-vault` stores credentials securely in production.
 
-#### CloudFormation — Infrastructure as Code
+A template has six section families: `Parameters` (inputs), `Mappings` (static lookup tables), `Conditions` (conditional resources), `Resources` (required), `Outputs` (exports), plus the template version and description. Intrinsic functions: `!Ref` for a parameter or resource ID, `!GetAtt` for an attribute, `!Sub` for string substitution, `!If` for a conditional value, and `!ImportValue` for an export from another stack.
 
-CloudFormation is the bedrock of repeatable, auditable infrastructure. A template is a YAML/JSON document with six sections:
-
-```yaml
-AWSTemplateFormatVersion: "2010-09-09"
-Description: "My stack"
-
-Parameters:             # Inputs — customize per environment
-  Environment:
-    Type: String
-    AllowedValues: [dev, staging, prod]
-
-Mappings:               # Static lookup tables
-  RegionAMI:
-    us-east-1:
-      AMI: ami-0abcdef1234567890
-
-Conditions:             # Conditional resource creation
-  IsProd: !Equals [!Ref Environment, prod]
-
-Resources:              # Required — the actual AWS resources
-  MyBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Sub "my-bucket-${Environment}"
-
-Outputs:                # Values to export or display
-  BucketName:
-    Value: !Ref MyBucket
-    Export:
-      Name: !Sub "${AWS::StackName}-BucketName"
-```
-
-**Intrinsic functions** (the glue):
-| Function | Purpose | Example |
-|----------|---------|---------|
-| `!Ref` | Reference a parameter or resource's primary ID | `!Ref MyBucket` → bucket name |
-| `!GetAtt` | Get a resource attribute | `!GetAtt MyBucket.Arn` |
-| `!Sub` | String substitution | `!Sub "arn:aws:s3:::${BucketName}"` |
-| `!If` | Conditional value | `!If [IsProd, r6g.2xlarge, t3.small]` |
-| `!ImportValue` | Read an exported output from another stack | `!ImportValue vpc-stack-VpcId` |
-
-**Change Sets:** Preview what CloudFormation will change before executing. Mandatory for production updates:
 ```bash
 aws cloudformation create-change-set --stack-name my-stack --template-body file://template.yaml
 aws cloudformation describe-change-set --change-set-name my-change-set
 aws cloudformation execute-change-set --change-set-name my-change-set
 ```
 
-**Stack Policies:** Prevent accidental deletion/replacement of critical resources (e.g., RDS instances):
-```json
-{"Statement": [{"Effect": "Deny", "Action": "Update:Replace", "Resource": "LogicalResourceId/MyRDSInstance"}]}
+Stack policies block replacement of critical resources: `{"Statement": [{"Effect": "Deny", "Action": "Update:Replace", "Resource": "LogicalResourceId/MyRDSInstance"}]}`. Drift detection reports configuration that diverged from the template; treat drift as a compliance incident. Custom resources invoke Lambda during create, update, or delete for resources CloudFormation does not support natively, such as a DNS record, a Datadog monitor, or a Slack notification.
+
+#### IAM
+
+| Identity type | Use case |
+|---|---|
+| IAM user | A human with long-term credentials; avoid for applications |
+| IAM group | A collection of users sharing policies |
+| IAM role | Assumed by services, users, or external identities; temporary credentials |
+| IAM policy | JSON document defining permissions |
+
+Evaluation: start with implicit deny, evaluate all applicable policies, an explicit allow overrides the implicit deny, an explicit deny overrides every allow including resource-policy allows, and an SCP can block an action that IAM allows. Policy types are identity-based, resource-based (S3 bucket, KMS key, Lambda), permissions boundaries (a maximum), and SCPs (organization guardrails).
+
+Least privilege is the default: grant only the task's needs, review unused permissions with AWS Access Analyzer, and tighten as patterns stabilize. IRSA lets EKS pods assume an IAM role through an OIDC provider with no long-term credentials. Instance profiles give EC2 instances a role; the application reads temporary credentials from IMDS, so no credentials live in code or config.
+
+#### VPC
+
+CIDR rules: do not overlap on-premises ranges, use RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), and prefer one `10.0.0.0/16` per VPC (65,536 IPs). AWS reserves 5 IPs per subnet: the first four and the last one.
+
+```text
+VPC 10.0.0.0/16
+  Public   per AZ: 10.0.0.0/24, 10.0.1.0/24, 10.0.2.0/24   (254 usable each)
+  Private  per AZ: 10.0.10.0/24, 10.0.11.0/24, 10.0.12.0/24
+  Data     per AZ: 10.0.20.0/24, 10.0.21.0/24, 10.0.22.0/24
 ```
 
-**Drift Detection:** CloudFormation detects when actual resource configuration diverges from the template. Drift = manual change bypassed IaC. Treat drift as a security/compliance incident.
+Public subnets hold ALBs, NAT gateways, and bastions, with `0.0.0.0/0` routed to an internet gateway. Private subnets hold EC2, ECS, and EKS, with egress only through a NAT gateway in the same AZ. Data subnets hold RDS, ElastiCache, and OpenSearch with no default route.
 
-**Custom Resources:** Invoke a Lambda during stack create/update/delete to provision resources CloudFormation doesn't natively support (DNS provider record, Datadog monitor, Slack notification).
+| Dimension | Security group | NACL |
+|---|---|---|
+| Level | Instance or ENI | Subnet |
+| State | Stateful; return traffic is automatic | Stateless; allow inbound and outbound explicitly |
+| Rules | Allow only | Allow and deny |
+| Evaluation | All rules evaluated | Numbered order, first match wins |
+| Default | Deny inbound, allow outbound | Allow all |
 
----
+Chain security groups instead of using CIDR ranges: the ALB group allows 443 from `0.0.0.0/0`, the app group allows 8080 from the ALB group, and the database group allows 5432 from the app group. The chain survives IP changes and keeps the database unreachable from the internet.
 
-### Chapter 5 — Automating Deployment: Elastic Beanstalk
+NAT gateway is managed, highly available within an AZ, scales from 5 to 45 Gbps, and costs $0.045/hour plus $0.045/GB. A NAT instance is an EC2 host you patch and scale yourself; use it only to save cost in development. Run one NAT gateway per AZ so an AZ failure does not remove egress and cross-AZ transfer charges do not accumulate.
 
-#### Elastic Beanstalk Philosophy
-Beanstalk is PaaS on top of CloudFormation. You give it a ZIP of your application code; it handles the EC2, ASG, ELB, CloudWatch alarms, and deployment pipeline. Principal engineers use Beanstalk for internal tools or teams that want to focus on application code, not infrastructure.
+</details>
 
-**Environment types:**
-- **Web server:** ALB + ASG. HTTP traffic. Blue/green deployments.
-- **Worker:** SQS + EC2. Polls SQS for tasks. Scheduled tasks via cron (SQS periodic tasks).
+### Cluster 2 — Data Services (Chapters 2, 7–12)
 
-**Deployment policies:**
-| Policy | Downtime | Speed | Safety |
-|--------|---------|-------|--------|
-| All at once | Brief | Fastest | Lowest (all instances replaced simultaneously) |
-| Rolling | None | Slow | Medium (% of instances at a time) |
-| Rolling with additional batch | None | Slowest | High (adds extra capacity, then rolls) |
-| Immutable | None | Slow | Highest (new ASG, traffic shifted) |
-| Blue/Green | None | Controlled | Highest (swap environment URLs) |
+| Idea | Mechanism | Use when | Misuse |
+|---|---|---|---|
+| S3 object storage | Flat buckets, strong read-after-write consistency since December 2020, 11 nines durability | Any durable blob, static asset, or backup | Treating it as a file system with append or partial writes |
+| EBS block storage | Network volumes with IOPS and throughput set independently on `gp3` | Database and OS volumes | Using `gp2` and paying more for coupled IOPS |
+| RDS | Managed engine with Multi-AZ durability and asynchronous read replicas | Relational workloads with transactions | Using the standby for reads |
+| DynamoDB | Partition-key access with provisioned or on-demand capacity | Predictable key-value access at scale | Adding an LSI after table creation |
+| ElastiCache | Redis or Memcached for sessions and object cache | Read-heavy paths with tolerance for a cache miss | No stampede protection on a hot key |
+| SQS | Queue with visibility timeout, long polling, and FIFO option | Decoupling producers from consumers | Setting the visibility timeout shorter than the work |
 
-**Principal engineer note:** For most applications, use **Rolling with additional batch** in staging, **Immutable** or **Blue/Green** in production. All-at-once is only acceptable in dev.
+<details>
+<summary>Reference tour — WordPress stack, S3, EBS, RDS, DynamoDB, ElastiCache, SQS</summary>
 
-**`.ebextensions`** — customize environment configuration via config files in `.ebextensions/` directory:
-```yaml
-# .ebextensions/nginx.config
-files:
-  "/etc/nginx/conf.d/proxy.conf":
-    content: |
-      client_max_body_size 20M;
-commands:
-  reload_nginx:
-    command: "service nginx reload"
-```
+#### The WordPress stack (Chapter 2)
 
-**Limits of Beanstalk:** Limited control over networking, security, and IAM. For complex multi-service architectures, CloudFormation directly (or CDK/Terraform) gives more control. Beanstalk is a productivity shortcut, not an architectural foundation.
+`Internet → ELB → EC2 (WordPress, PHP, Apache) → RDS MySQL (Multi-AZ)`, with EBS for uploads and ElastiCache for session and object cache. Four lessons: the CloudFormation template is the specification and drift is risk; resource dependencies are ordered automatically (EC2 waits for RDS, the ELB waits for EC2) and `DependsOn` is only for what cannot be inferred; a failed stack rolls back atomically; `Outputs` export the ELB DNS name and RDS endpoint for other stacks.
 
----
+#### S3
 
-### Chapter 6 — Securing Your System: IAM, Security Groups, and VPC
+Object keys sharing a prefix land on the same partition. AWS automatically partitions at 3,500 PUT/s and 5,500 GET/s per prefix. Modern S3 handles most workloads without prefix tricks, but the history explains why random prefixes were once mandatory.
 
-#### IAM Architecture
-
-IAM is the authorization backbone of AWS. Every API call is checked against IAM policies.
-
-**Identity types:**
-| Type | Use case |
-|------|----------|
-| IAM User | Human with long-term credentials (avoid for applications) |
-| IAM Group | Collection of users sharing policies |
-| IAM Role | Assumed by services, users, or external identities; temporary credentials |
-| IAM Policy | JSON document defining permissions |
-
-**Policy evaluation logic (simplified):**
-```
-1. Start: implicit DENY on everything
-2. Evaluate all applicable policies
-3. Explicit ALLOW overrides implicit DENY
-4. Explicit DENY overrides any ALLOW (including Allow in resource policies)
-5. SCPs (Organizations) constrain what's possible — even if IAM allows it, SCP can block
-```
-
-**Types of policies:**
-- **Identity-based:** attached to a user/role/group
-- **Resource-based:** attached to a resource (S3 bucket policy, KMS key policy, Lambda function policy)
-- **Permissions boundaries:** maximum permissions an identity can have (can't grant more than the boundary allows)
-- **SCPs (Service Control Policies):** org-level guardrails applied to accounts/OUs
-
-**Principle of least privilege:** Every role gets only what it needs for its specific task. Review with AWS Access Analyzer (finds unused permissions). Tighten over time as access patterns stabilize.
-
-**IRSA (IAM Roles for Service Accounts):** EKS pods assume IAM roles via OIDC provider — no long-term credentials on pods. The gold standard for EKS authorization.
-
-**Instance profiles:** EC2 instances assume an IAM role via instance profile. The application calls IMDS to get temporary credentials. No credentials stored in application code or config files.
-
-#### VPC Design
-
-A VPC is your isolated network on AWS. Every production workload lives in one.
-
-**CIDR planning** — the decisions you live with:
-- Don't overlap with on-premises CIDR (VPN/Direct Connect will conflict)
-- Use RFC 1918: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`
-- **Recommended:** `10.0.0.0/16` per VPC (65,536 IPs). Reserve top bits for account/environment, lower for AZ/subnet.
-- AWS reserves 5 IPs per subnet (first 4 + last 1)
-
-**Subnet strategy:**
-```
-VPC: 10.0.0.0/16
-  Public subnets (per AZ):
-    us-east-1a: 10.0.0.0/24  (254 usable IPs)
-    us-east-1b: 10.0.1.0/24
-    us-east-1c: 10.0.2.0/24
-  Private subnets (per AZ):
-    us-east-1a: 10.0.10.0/24
-    us-east-1b: 10.0.11.0/24
-    us-east-1c: 10.0.12.0/24
-  Data subnets (per AZ):
-    us-east-1a: 10.0.20.0/24
-    us-east-1b: 10.0.21.0/24
-    us-east-1c: 10.0.22.0/24
-```
-
-**Layers:**
-- **Public subnets:** ALB, NAT Gateways, Bastion hosts. Direct internet access via Internet Gateway.
-- **Private subnets:** EC2, ECS, EKS. Internet egress only via NAT Gateway. No direct inbound from internet.
-- **Data subnets:** RDS, ElastiCache, OpenSearch. No internet access. Only reachable from private subnets.
-
-**Routing:**
-```
-Public subnet route table:
-  10.0.0.0/16 → local
-  0.0.0.0/0  → Internet Gateway
-
-Private subnet route table:
-  10.0.0.0/16 → local
-  0.0.0.0/0  → NAT Gateway (in same AZ — NAT GW is AZ-scoped)
-
-Data subnet route table:
-  10.0.0.0/16 → local
-  (no 0.0.0.0/0 route — no internet)
-```
-
-**Security Groups vs NACLs:**
-| Dimension | Security Group | NACL |
-|-----------|---------------|------|
-| Level | Instance (ENI) | Subnet |
-| State | Stateful (return traffic auto-allowed) | Stateless (must allow inbound AND outbound explicitly) |
-| Rules | Allow only | Allow and Deny |
-| Evaluation | All rules evaluated | Rules evaluated in number order, first match wins |
-| Default | All deny inbound, all allow outbound | Allow all |
-
-**Security Group chaining (the pattern):**
-```
-ALB SG: allow 443 from 0.0.0.0/0
-App SG: allow 8080 from ALB SG   ← reference SG, not CIDR
-DB SG:  allow 5432 from App SG
-```
-Never open DB to a CIDR — always reference the application's Security Group ID. This survives IP changes.
-
-**NAT Gateway vs NAT Instance:**
-- **NAT Gateway:** Managed, highly available within AZ, 5–45 Gbps, $0.045/hr + $0.045/GB. No management.
-- **NAT Instance:** EC2 running NAT AMI. Must manage HA, scaling, patching. Only use to save cost in dev/test.
-
-One NAT Gateway per AZ. Route each AZ's private subnet to the NAT Gateway in its AZ (avoid cross-AZ traffic costs and single point of failure).
-
----
-
-## Part 3: Storing Data on AWS
-
-### Chapter 7 — Object Storage: S3 and Glacier
-
-#### S3 Fundamentals
-
-S3 is an object store — files are objects, organized in flat buckets with key-based addressing. Not a filesystem (no append, no partial write).
-
-**Consistency model (strong since Dec 2020):** Read-after-write consistency for all operations. Reads after PUT or DELETE always see the latest data. The old "eventual consistency for overwrites" is gone.
-
-**Key design principles:**
-- Object keys that start with the same prefix hit the same storage partition. High throughput: randomize prefixes.
-- AWS auto-partitions at 3,500 PUT/s and 5,500 GET/s per prefix. Modern S3 handles almost any workload without prefix tricks — but know the history.
-
-#### Storage Classes
-
-| Class | Durability | Availability | Min storage | Use case |
-|-------|-----------|-------------|-------------|----------|
+| Storage class | Durability | Availability | Minimum storage | Use case |
+|---|---|---|---|---|
 | Standard | 11 nines | 99.99% | None | Hot data |
 | Intelligent-Tiering | 11 nines | 99.9% | 30 days | Unknown access pattern |
-| Standard-IA | 11 nines | 99.9% | 30 days | Infrequent access, accessed in seconds |
-| One Zone-IA | 11 nines | 99.5% | 30 days | Recreatable data, infrequent |
-| Glacier Instant | 11 nines | 99.9% | 90 days | Archive, millisecond retrieval |
-| Glacier Flexible | 11 nines | 99.99% | 90 days | Archive, minutes–hours retrieval |
-| Glacier Deep Archive | 11 nines | 99.99% | 180 days | 7–10yr archive, 12h retrieval |
+| Standard-IA | 11 nines | 99.9% | 30 days | Infrequent access, millisecond retrieval |
+| One Zone-IA | 11 nines | 99.5% | 30 days | Recreatable, infrequent data |
+| Glacier Instant Retrieval | 11 nines | 99.9% | 90 days | Archive with millisecond retrieval |
+| Glacier Flexible Retrieval | 11 nines | 99.99% | 90 days | Archive with minutes-to-hours retrieval |
+| Glacier Deep Archive | 11 nines | 99.99% | 180 days | 7–10 year archive, 12-hour retrieval |
 
-**Lifecycle rules:** Automatically transition objects between classes or expire them:
-```
-Created → Standard (0-30 days) → Standard-IA (30-90 days) → Glacier (90+ days) → Deleted (730 days)
-```
+Lifecycle example: Standard for 0–30 days, Standard-IA for 30–90 days, Glacier after 90 days, delete at 730 days. Versioning creates a new version per PUT and a delete marker per DELETE, so you recover by removing the marker or restoring a version. MFA Delete requires MFA to delete versions or disable versioning. Every version is billed; expire non-current versions with a lifecycle rule.
 
-#### Versioning
+Block Public Access at the account level overrides policies that grant public access; disable it only for a deliberate public website bucket. Encryption options: SSE-S3 with AWS-managed keys at no cost, SSE-KMS with customer-managed keys, CloudTrail audit, rotation, and $0.03 per 10,000 KMS API calls, SSE-C where the customer supplies the key per request, and DSSE-KMS with two independent keys. A bucket policy can deny unencrypted PUTs with `"StringNotEquals": {"s3:x-amz-server-side-encryption": "aws:kms"}`. Regulated data uses SSE-KMS.
 
-Enabling versioning on a bucket:
-- Every PUT creates a new version, keyed by version ID
-- DELETE creates a delete marker — object is "gone" but versions remain
-- Recover from accidental deletion by removing the delete marker
-- Recover from accidental overwrite by restoring a prior version
-- **MFA Delete:** require MFA to delete versions or disable versioning — protection against rogue admin or compromised credentials
+Presigned URLs grant temporary access without exposing credentials, for example `generate_presigned_url('get_object', Params={'Bucket': 'my-bucket', 'Key': 'private-file.pdf'}, ExpiresIn=3600)`. A presigned PUT lets a client upload directly to S3 and bypass the backend; S3 handles multipart upload above 100 MB, up to 5 TB per object. Cross-region replication requires versioning on both buckets, lags seconds to minutes, and serves disaster recovery, data residency, and read-latency goals.
 
-**Cost implication:** All versions are stored and billed. Use lifecycle rules to expire non-current versions.
-
-#### Security Model
-
-**S3 Block Public Access:** Account-level and bucket-level settings that override any policy granting public access. Enable at the account level; disable selectively only where truly needed (public website bucket).
-
-**Bucket policies vs IAM policies:**
-```json
-{
-  "Effect": "Allow",
-  "Principal": {"AWS": "arn:aws:iam::123456789012:role/MyRole"},
-  "Action": "s3:GetObject",
-  "Resource": "arn:aws:s3:::my-bucket/*"
-}
-```
-
-**Encryption (server-side):**
-- **SSE-S3:** AWS-managed keys. No cost, no control.
-- **SSE-KMS:** Customer-managed keys (CMK). Audit trail in CloudTrail. Key rotation. Slightly higher latency. Cost: $0.03/10,000 KMS API calls.
-- **SSE-C:** Customer provides key per request. AWS never stores the key.
-- **DSSE-KMS:** Dual-layer encryption (two independent keys).
-
-**Always use SSE-KMS for regulated data.** Bucket policy can enforce: `"Condition": {"StringNotEquals": {"s3:x-amz-server-side-encryption": "aws:kms"}}` — deny unencrypted puts.
-
-#### Presigned URLs
-
-Allow temporary, time-limited access to a private object without exposing credentials:
-```python
-url = s3.generate_presigned_url(
-    'get_object',
-    Params={'Bucket': 'my-bucket', 'Key': 'private-file.pdf'},
-    ExpiresIn=3600  # 1 hour
-)
-```
-
-**Use case:** User uploads directly to S3 (presigned PUT) — bypasses your backend for large files. S3 handles multipart upload for objects >100 MB (up to 5 TB per object).
-
-#### Cross-Region Replication (CRR)
-
-- Replicates objects to a bucket in another region (or account)
-- Requires versioning on both buckets
-- Replication lag: typically seconds to minutes
-- Use cases: DR, compliance (data residency), reduce read latency by reading from the nearest region
-
----
-
-### Chapter 8 — Block Storage: EBS and Instance Store
-
-#### EBS Volume Types
+#### EBS and instance store
 
 | Type | Use case | Max IOPS | Max throughput | Latency |
-|------|----------|----------|---------------|---------|
-| gp3 | General purpose root volume | 16,000 | 1,000 MB/s | Low |
-| gp2 | Legacy general purpose | 16,000 (burst) | 250 MB/s | Low |
-| io2 Block Express | High-performance DB | 256,000 | 4,000 MB/s | Sub-ms |
-| io1 | Legacy high-performance | 64,000 | 1,000 MB/s | Sub-ms |
-| st1 | Throughput-optimized HDD | 500 | 500 MB/s | Higher |
-| sc1 | Cold HDD (lowest cost) | 250 | 250 MB/s | Highest |
+|---|---|---|---|---|
+| `gp3` | General-purpose root volume | 16,000 | 1,000 MB/s | Low |
+| `gp2` | Legacy general purpose | 16,000 burst | 250 MB/s | Low |
+| `io2` Block Express | High-performance database | 256,000 | 4,000 MB/s | Sub-millisecond |
+| `io1` | Legacy high-performance | 64,000 | 1,000 MB/s | Sub-millisecond |
+| `st1` | Throughput-optimized HDD | 500 | 500 MB/s | Higher |
+| `sc1` | Cold HDD, lowest cost | 250 | 250 MB/s | Highest |
 
-**Default:** Always use `gp3` — it's cheaper than `gp2` and IOPS/throughput are independently configurable (not tied to volume size). Upgrade existing gp2 volumes to gp3 with no downtime.
+Use `gp3` by default: cheaper than `gp2`, with IOPS and throughput configured independently of volume size, and upgradeable with no downtime. `io2` is for Oracle, SQL Server, high-transaction PostgreSQL, or any workload needing consistent sub-millisecond I/O; its durability is 99.999%, one extra nine over `gp3`.
 
-**Provisioned IOPS (io2):** For Oracle, SQL Server, high-transaction PostgreSQL, or any workload requiring consistent sub-millisecond I/O. io2 durability: 99.999% (one extra 9 over gp3).
+Snapshots are incremental, stored in S3 under AWS management, restorable into any AZ in the region, and copyable across regions. Fast Snapshot Restore pre-warms volumes at $0.75 per AZ-hour per snapshot. Instance store is physically attached NVMe: millions of IOPS and 19 GB/s on some types, but data is lost on stop, terminate, or hardware failure. It suits scratch data, replicated systems such as Kafka and Cassandra, and ML training staging. Families with instance store include `i4i`, `i3`, `d2`, `d3`, and `h1`, and volumes cannot be added after launch.
 
-#### EBS Snapshots
+#### RDS
 
-- Incremental: first snapshot = full backup, subsequent = only changed blocks
-- Stored in S3 (managed by AWS, not visible in your bucket)
-- Restore: create new volume from snapshot (in any AZ within the region)
-- Cross-region copy for DR
-- **Fast Snapshot Restore (FSR):** pre-warms restored volumes — avoids cold-start I/O performance degradation. Extra cost ($0.75/AZ/hour per snapshot with FSR enabled).
+Multi-AZ replicates synchronously at the block level to a standby in another AZ. The standby is not readable and does not appear in the console. On failure, the DNS record moves to the standby; failover takes 60–120 seconds and the application must retry through the connection reset. Multi-AZ is durability and availability, not read scaling.
 
-#### Instance Store (Ephemeral Storage)
+Read replicas are asynchronous, up to 5 per primary for MySQL and PostgreSQL, and readable. They scale reads but are eventually consistent; a replica can be promoted to a standalone primary for disaster recovery or migration. Cross-region replicas reduce read latency and support disaster recovery. Replication lag is the metric that decides whether a read can go to a replica; route balance and inventory checks to the primary.
 
-Physically attached NVMe SSDs — not network-attached:
-- **Highest possible I/O** (millions of IOPS, 19 GB/s on some instance types)
-- **Data is lost on stop, terminate, or hardware failure**
-- Not suitable for data that must persist
-- **Use for:** temporary scratch data, distributed system replicas (Kafka, Cassandra can tolerate node loss if data is replicated to other nodes), ML training data staging
+Parameter groups hold engine configuration such as `max_connections` and `innodb_buffer_pool_size`; static parameters need a reboot, dynamic ones apply immediately. Option groups enable engine features such as Oracle Transparent Data Encryption or the MySQL memcached plugin. Never ship the default parameter group: tune at least `max_connections`, `slow_query_log`, and buffer sizes.
 
-**Instance families with instance store:** i4i, i3, d2, d3, h1. Size these carefully — you can't add instance store volumes after launch.
+Security: keep RDS in a data subnet, allow only the application security group, enable encryption at creation (it cannot be turned on later without a snapshot restore), require SSL with `rds.force_ssl = 1`, and use IAM database authentication where an SDK-generated token replaces a password and stays valid for 15 minutes.
 
----
+#### DynamoDB
 
-### Chapter 9 — Relational Database: RDS
+Capacity arithmetic from the book for 1 million users, 10 reads and 1 write per user per day:
 
-#### Why Managed DB?
-
-Self-managing a DB on EC2: you handle OS patching, engine upgrades, backups, replication, failover, parameter tuning. RDS handles all of this — you manage only the schema and queries.
-
-#### Multi-AZ Deployment
-
-```
-Primary: us-east-1a
-  ↕ synchronous block-level replication
-Standby: us-east-1b (not readable, not visible in console)
+```text
+Read QPS:  (1,000,000 × 10) / 86,400 = 116 RPS → 116 RCU, or 58 RCU eventually consistent
+Write QPS: (1,000,000 × 1)  / 86,400 =  12 WPS → 12 WCU at 1 KB items
+Peak with 3× headroom: 348 RCU and 36 WCU provisioned, with Auto Scaling for variance
 ```
 
-On failure: Route 53 CNAME record updated from primary endpoint to standby. Failover time: 60–120 seconds. Application must handle brief connection reset. **Use connection retry in application code.**
+A local secondary index must be created with the table, shares throughput and the 10 GB partition limit with the base table, and serves queries on the same partition key with a different sort key. For a hot key such as `status=PENDING`, add a random suffix `status=PENDING#3` across 1–10 shards and scatter-gather on read.
 
-Multi-AZ is about durability and availability, not read scaling. The standby is not readable.
+#### ElastiCache
 
-#### Read Replicas
+Session flow: on login, store `{userId, roles, cart, expires}` at `session:{sid}` with `EX 1800`, return the session cookie, then validate each request by reading the key, returning 401 on nil, and refreshing the TTL. Sub-millisecond access removes a database read per authenticated request and TTL cleans up expired sessions.
 
-```
-Primary → async replication → Read Replica 1 (same region)
-                            → Read Replica 2 (different region)
-                            → Read Replica 3 (chain from Replica 1)
-```
+Cache stampede: when a hot key expires, thousands of requests miss together and hit the database. Two fixes: probabilistic early expiration, refreshing when `current_time > expiry - random(0, 10)`, or a distributed lock on miss so one request refreshes while the rest wait and retry.
 
-- Up to 5 read replicas per primary (MySQL/PostgreSQL)
-- Used for read scaling, not HA (replica is eventually consistent)
-- Replica can be promoted to standalone primary (manual operation — for DR or migration)
-- Cross-region read replicas: DR + geographic read latency reduction
+#### SQS
 
-**Replication lag** is the critical metric. If replica lag spikes, reads from replica are stale. Route time-sensitive reads (current balance, inventory check) to primary.
+Visibility timeout hides a message from other consumers after receipt. If the consumer crashes before deleting, the message reappears when the timeout ends. Set the timeout to 6× the expected processing time.
 
-#### Parameter Groups and Option Groups
+Long polling waits up to 20 seconds for a message instead of returning immediately, cutting empty receives by 99% and lowering cost and latency. Standard queues offer best-effort ordering with possible duplicates. FIFO queues give strict ordering within a Message Group ID and exactly-once processing inside a 5-minute deduplication window. For ordering, use FIFO, use Kinesis with shard-level ordering, or carry a sequence number and handle reordering in the consumer.
 
-- **Parameter Group:** DB engine config (e.g., `max_connections`, `innodb_buffer_pool_size`). Changes to static parameters require reboot. Dynamic parameters take effect immediately.
-- **Option Group:** Additional features enabled on the engine (e.g., Oracle Transparent Data Encryption, MySQL memcached plugin).
+</details>
 
-Never use default parameter groups in production — at minimum, tune `max_connections`, `slow_query_log`, and engine-specific buffer sizes.
+### Cluster 3 — Architecture and Failure (Chapters 13–16)
 
-#### Security
+| Idea | Mechanism | Use when | Misuse |
+|---|---|---|---|
+| Multi-AZ HA | Active-active compute in two AZs; active-passive RDS | Any production service | Sizing each AZ for half the peak |
+| Auto Scaling | Target tracking, step, scheduled, and predictive policies | Variable load | EC2 health checks alone on a web tier |
+| Async decoupling | SQS between producer and worker, queue-depth scaling | Bursty or long-running work | Synchronous calls that block the user for 30 s |
+| Fault tolerance | Idempotency, retry with jitter, circuit breaker, degradation, chaos | Every remote call | Retrying without jitter or an idempotency key |
 
-- RDS in a private subnet (data tier). Security group: allow only from app tier SG.
-- Encryption at rest: enable at creation time (cannot enable later without snapshot restore). Uses KMS.
-- Encryption in transit: require SSL connections (`rds.force_ssl = 1` in parameter group for PostgreSQL).
-- **IAM database authentication:** database passwords replaced with IAM tokens for MySQL/PostgreSQL. Tokens generated by AWS SDK, valid 15 minutes. Eliminates long-lived DB passwords.
+<details>
+<summary>Reference tour — multi-AZ, ASG, CloudWatch, ELB, decoupling, scaling, fault tolerance</summary>
 
----
+#### Multi-AZ and capacity arithmetic
 
-### Chapter 10 — NoSQL: DynamoDB
+Deploy across at least two AZs. EC2 and ECS are active-active; RDS Multi-AZ is active-passive because the standby serves nothing. The constraint: if one of two AZs fails, the survivor must carry 100% of traffic.
 
-*(This chapter's key content is extensively covered in the `dynamodb.md` file in CloudArchitecture/aws/.)*
-
-**Core lessons from the book:**
-
-**Capacity planning math:**
-```
-Table: 1 million users, user reads 10 times/day, user writes once/day
-Read QPS:  (1M × 10) / 86400 = 116 RPS → 116 RCU (eventually consistent = 58 RCU)
-Write QPS: (1M × 1) / 86400  = 12 WPS → 12 WCU (assuming 1 KB items)
-```
-Add 3× headroom for peak: 348 RCU, 36 WCU provisioned. Enable Auto Scaling to handle actual variance.
-
-**Local Secondary Indexes (LSI):**
-- Must be created at table creation — plan access patterns upfront
-- Share throughput and 10 GB partition limit with the base table
-- Use when: you need to query the same partition key with a different sort key
-
-**Write Sharding Pattern:**
-```
-Hot key problem: all writes go to "status=PENDING" → single partition overloaded
-Solution: add random suffix: "status=PENDING#3" (1-10 random)
-Query: scatter-gather across all 10 shards
+```text
+Normal:  2 AZs × 4 instances = 8 total; load per instance = X/8
+Failure: 4 instances carry X; each survivor handles 2× normal load
+Rule:    provision for 2× peak per AZ, or set the ASG minimum to 2 per AZ
 ```
 
----
+ASG health checks: EC2 health checks confirm the instance is running and basic checks pass; ELB health checks confirm the application endpoint responds. Use ELB health checks in production, because an instance can be EC2-healthy while returning 500s.
 
-### Chapter 11 — In-Memory Caching: ElastiCache
+| Scaling policy | Behavior | Use case |
+|---|---|---|
+| Target tracking | Holds a metric at target, such as 60% CPU or 1,000 ALB requests per target | Most workloads |
+| Step scaling | Adds or removes capacity in steps at alarm thresholds | Distinct load bands |
+| Scheduled | Changes capacity on a schedule | Predictable business-hours load |
+| Predictive | Pre-scales from a forecast | Recurring spikes |
 
-*(Key content covered in `elasticache.md`.)*
-
-**Book's key caching lessons:**
-
-**Session storage with Redis:**
-```
-User login:
-  1. Create session: {userId, roles, cart, expires}
-  2. Store in Redis: SET session:{sid} {json} EX 1800
-  3. Return session cookie to user
-
-Request validation:
-  1. Read cookie sid
-  2. GET session:{sid} from Redis
-  3. If nil → 401 (session expired)
-  4. If found → reset TTL: EXPIRE session:{sid} 1800
-```
-
-Benefits over DB-stored sessions: sub-millisecond access, eliminates DB load for every authenticated request, TTL handles cleanup automatically.
-
-**Cache stampede (thundering herd) prevention:**
-When a popular cache key expires, thousands of requests all miss cache simultaneously and all query the DB:
-```
-Solution 1: Probabilistic early expiration
-  if current_time > (expiry - random(0, 10)):
-    refresh cache proactively before TTL expires
-
-Solution 2: Locking (mutex on cache miss)
-  if cache miss:
-    acquire distributed lock
-    if lock acquired: fetch from DB, set cache, release lock
-    else: wait and retry
-```
-
----
-
-### Chapter 12 — Message Queue: SQS
-
-*(Key content covered in `sqs.md`.)*
-
-**Book's key SQS lessons:**
-
-**Visibility timeout:** When a consumer reads a message, it becomes invisible to other consumers for the visibility timeout duration. If the consumer crashes before deleting, the message becomes visible again after the timeout. Set visibility timeout to 6× the expected processing time.
-
-**Long polling:** `ReceiveMessage` waits up to 20 seconds for a message (vs short polling that returns immediately even if empty). Reduces empty receives by 99%, lowers cost and latency.
-
-**Message ordering guarantee:**
-- Standard SQS: best-effort ordering. Messages may arrive out of order or be delivered more than once.
-- FIFO SQS: strict ordering within a Message Group ID. Exactly-once processing (within 5-minute deduplication window).
-- If you need ordering: use FIFO, or use Kinesis (shard-level ordering), or include a sequence number in the message payload and handle out-of-order in the consumer.
-
----
-
-## Part 4: Architecting on AWS
-
-### Chapter 13 — High Availability: AZs, Auto Scaling, CloudWatch
-
-#### The Multi-AZ Architecture Pattern
-
-HA on AWS = deploy across at least 2 AZs. The canonical HA pattern:
-
-```
-Region: us-east-1
-  AZ-1a:
-    - Public subnet: ALB node
-    - Private subnet: EC2 / ECS tasks
-    - Data subnet: RDS Primary
-  AZ-1b:
-    - Public subnet: ALB node
-    - Private subnet: EC2 / ECS tasks
-    - Data subnet: RDS Standby
-```
-
-**The critical constraint:** both AZs must be active (active-active) for EC2/ECS. RDS Multi-AZ is active-passive (standby is not serving requests). Design for AZ failure: if 1 of 2 AZs goes down, remaining AZ must handle 100% of traffic.
-
-**Capacity planning for AZ failure:**
-```
-Normal: 2 AZs, 4 instances each = 8 total. Load per instance: X/8.
-Failure: 1 AZ down. Remaining: 4 instances must handle X load.
-Each surviving instance handles 2× normal load.
-→ Provision for 2× peak in each AZ, or set min ASG = 2 per AZ.
-```
-
-#### Auto Scaling Groups (ASG)
-
-ASG manages a fleet of EC2 instances, automatically replacing unhealthy instances and scaling based on load.
-
-**Health check types:**
-- **EC2 health check:** instance running + basic system checks pass
-- **ELB health check:** instance passes ELB target group health check (your HTTP endpoint)
-
-Always use ELB health check in production. An instance can be EC2-healthy but serving 500 errors — ELB health check catches this.
-
-**Scaling policies:**
-| Policy | Behavior | Use case |
-|--------|----------|----------|
-| Target Tracking | Maintain CPU/network at target (e.g., 60% CPU) | Most use cases |
-| Step Scaling | Step-wise increase/decrease based on alarm thresholds | Workloads with distinct patterns |
-| Scheduled | Add/remove capacity on a schedule | Predictable load patterns (business hours) |
-| Predictive Scaling | ML-based pre-scaling before predicted load | Recurring spiky workloads |
-
-**Target tracking preferred:** AWS manages the PID controller. You declare the desired metric (CPU 60%, ALB requests per target = 1,000), and ASG continuously adjusts capacity.
-
-**Scale-in protection:** Mark specific instances as protected to prevent them from being terminated during scale-in (useful for long-running batch jobs in progress on that instance).
-
-**Lifecycle hooks:** Execute actions before an instance enters/exits service:
-```
-Instance launch:
-  Pending → Pending:Wait [your code: install software, register with service discovery] → InService
-
-Instance terminate:
-  Terminating → Terminating:Wait [your code: drain connections, flush state] → Terminated
-```
-
-**Instance warmup time:** Prevents newly launched instances from triggering another scale-out by holding metrics during warmup.
+Target tracking is preferred: AWS runs the controller and you declare the metric. Scale-in protection keeps long-running batch instances alive during scale-in. Lifecycle hooks run code at `Pending:Wait` before service and `Terminating:Wait` before termination, which is where you install software, register with service discovery, drain connections, and flush state. Instance warmup holds new instances out of the metrics so they do not trigger another scale-out.
 
 #### CloudWatch
 
-CloudWatch is the observability plane for AWS. Three pillars:
+Metrics come from every service by default, from `PutMetricData`, or from the CloudWatch agent. Resolution is 1 minute standard and 1 second high resolution at extra cost. Retention is 1 second for 3 hours, 1 minute for 15 days, 5 minutes for 63 days, and 1 hour for 15 months.
 
-**1. Metrics**
-- Every AWS service publishes default metrics (CPUUtilization, RequestCount, etc.)
-- Custom metrics via PutMetricData API or CloudWatch agent
-- Resolution: 1-minute standard, 1-second high-resolution (at extra cost)
-- Retention: 1-second for 3h, 1-min for 15d, 5-min for 63d, 1h for 15 months
-
-**EMF (Embedded Metrics Format):** Emit structured logs; CloudWatch automatically extracts custom metrics from log patterns. Zero additional API calls, zero additional cost beyond log storage.
+The Embedded Metric Format emits structured logs from which CloudWatch extracts custom metrics with no extra API call and no cost beyond log storage:
 
 ```python
-import json
 print(json.dumps({
     "_aws": {"Timestamp": 1719000000000, "CloudWatchMetrics": [
-        {"Namespace": "MyApp", "Dimensions": [["Service"]], "Metrics": [{"Name": "OrderCount", "Unit": "Count"}]}
+        {"Namespace": "MyApp", "Dimensions": [["Service"]],
+         "Metrics": [{"Name": "OrderCount", "Unit": "Count"}]}
     ]},
     "Service": "OrderService",
     "OrderCount": 42
 }))
 ```
 
-**2. Alarms**
-- Evaluate a metric against a threshold; transition: OK → ALARM → INSUFFICIENT_DATA
-- Actions: send SNS notification, trigger ASG scaling, stop/terminate/reboot EC2
-- **Composite alarms:** combine multiple alarms with AND/OR logic to reduce alert noise
-- **Anomaly detection:** ML-based alarm that learns the metric's normal band, alerts on deviations
-
-**3. Logs**
-- Log groups → log streams (one per instance/function/container)
-- Retention: 1 day to indefinite (default: indefinite — set retention to control cost)
-- **CloudWatch Logs Insights:** SQL-like query language for log analysis across log groups
-- **Subscription filters:** stream logs in real-time to Kinesis, Lambda, or OpenSearch
-- **Metric filters:** extract metric values from log patterns (e.g., count of "ERROR" log lines → ErrorCount metric)
-
-**Key operational metrics (principal engineer should know by heart):**
+Alarms transition `OK → ALARM → INSUFFICIENT_DATA` and can notify SNS, scale an ASG, or stop, terminate, or reboot EC2. Composite alarms combine conditions with AND/OR to cut noise; anomaly detection learns a metric's normal band. Logs are organized into groups and streams, with retention from 1 day to indefinite; the default is indefinite, so set retention to control cost. Logs Insights queries across groups, subscription filters stream to Kinesis, Lambda, or OpenSearch, and metric filters turn log patterns into metrics.
 
 | Service | Critical metric | Alarm |
-|---------|-----------------|-------|
-| EC2 | CPUUtilization | >80% sustained 5 min |
-| RDS | DatabaseConnections | >80% max_connections |
-| ALB | TargetResponseTime | P99 >500ms |
-| Lambda | Errors | >1% error rate |
-| SQS | ApproximateAgeOfOldestMessage | >60s (consumer falling behind) |
-| DynamoDB | ThrottledRequests | >0 |
+|---|---|---|
+| EC2 | `CPUUtilization` | Above 80% sustained 5 minutes |
+| RDS | `DatabaseConnections` | Above 80% of `max_connections` |
+| ALB | `TargetResponseTime` | P99 above 500 ms |
+| Lambda | `Errors` | Above 1% error rate |
+| SQS | `ApproximateAgeOfOldestMessage` | Above 60 s, consumer falling behind |
+| DynamoDB | `ThrottledRequests` | Above zero |
 
----
+#### ELB
 
-### Chapter 14 — Decoupling Infrastructure: ELB and Async Patterns
+ALB is Layer 7 for HTTP, HTTPS, and gRPC, routes by path, host, header, query string, or source IP, targets instances, ECS tasks, Lambda, or IP addresses, supports sticky sessions, WebSocket, HTTP/2, and WAF integration. NLB is Layer 4 for TCP, UDP, and TLS, preserves the source IP, adds sub-millisecond latency because it does not terminate connections, provides a static IP per AZ that can be an Elastic IP, and handles millions of connections per second.
 
-#### Elastic Load Balancing
+Decision rules: HTTP or HTTPS to ALB; source-IP preservation, UDP, static IP, or PrivateLink to NLB; gRPC to ALB with HTTP/2; non-HTTP protocols such as MQTT to NLB. ALB does not preserve the source IP, so read `X-Forwarded-For`. Deregistration delay (connection draining) stops new requests and waits up to 300 seconds for in-flight requests; do not set it to 0 unless requests are trivially short.
 
-**ALB (Application Load Balancer):**
-- Layer 7 (HTTP/HTTPS/gRPC)
-- Route by path, host, HTTP headers, query strings, source IP
-- Target types: EC2 instances, ECS tasks, Lambda functions, IP addresses
-- Sticky sessions (cookie-based)
-- WebSocket and HTTP/2 support
-- Built-in WAF integration
+#### Async decoupling
 
-**NLB (Network Load Balancer):**
-- Layer 4 (TCP/UDP/TLS)
-- Preserves source IP (ALB does not — use X-Forwarded-For header)
-- Ultra-low latency (<1ms) — no connection termination
-- Static IP per AZ (can be Elastic IPs — required for IP allowlisting)
-- Handle millions of connections per second
+Synchronous: the web server calls the image processor and blocks while the user waits 30 seconds. Asynchronous: the web server enqueues a job in SQS, returns 202 immediately, a worker polls, processes, and updates status. Benefits: jobs survive a dead processor, load levels between tiers, each tier scales on its own metric, and SQS retries failures up to the DLQ threshold. Scale workers on `ApproximateNumberOfMessagesVisible`; scale in when the queue drains.
 
-**ALB vs NLB decision:**
-- HTTP/HTTPS → ALB (content routing, WAF)
-- Preserve source IP, UDP, static IP, PrivateLink → NLB
-- gRPC → ALB (with HTTP/2)
-- Non-HTTP protocols (MQTT, custom TCP) → NLB
+#### Scaling
 
-**Connection draining (deregistration delay):**
-- When an instance is deregistered (scale-in, deployment), ALB stops sending new requests
-- Waits up to 300s (configurable) for in-flight requests to complete
-- Critical for zero-downtime deployments — don't set to 0 unless requests are trivially short
-
-#### The Async Decoupling Pattern
-
-The book's central architecture principle: **decouple producers from consumers with a queue**.
-
-```
-Synchronous (tightly coupled):
-  Web server → directly calls image processor → blocks until done → user waits 30s
-
-Asynchronous (decoupled via SQS):
-  Web server → enqueue job to SQS → return 202 immediately (user sees "processing")
-  Worker → poll SQS → process image → update status
-```
-
-Benefits:
-1. **Resilience:** if processor is down, jobs queue up; no requests lost
-2. **Load leveling:** web servers at peak throughput, workers process at their own pace
-3. **Independent scaling:** scale workers based on queue depth; web servers scale based on HTTP traffic
-4. **Retry:** SQS retries on worker failure up to DLQ threshold
-
-**Queue depth alarm:**
-```
-Alarm: ApproximateNumberOfMessagesVisible > threshold
-Action: scale-out worker ASG
-
-Scale in: workers drain the queue faster, queue depth drops, scale in
-```
-
-This is **queue-depth based auto-scaling** — the correct pattern for batch-processing architectures.
-
----
-
-### Chapter 15 — Scaling: Horizontal vs Vertical
-
-#### Horizontal vs Vertical Scaling
-
-| Dimension | Vertical (Scale Up) | Horizontal (Scale Out) |
-|-----------|---------------------|------------------------|
+| Dimension | Vertical | Horizontal |
+|---|---|---|
 | Mechanism | Larger instance | More instances |
-| Downtime | Yes (instance stop/start) | No (rolling) |
-| Limit | Max instance size in family | Nearly unlimited |
-| Cost | Linear per instance | Linear per instance, but distributes |
-| State | Easier (single instance) | Harder (stateless required) |
-| Suitable for | DB primaries, single-node services | Web/app tier, stateless workers |
+| Downtime | Yes, stop and start | No, rolling |
+| Limit | Largest size in the family | Nearly unlimited |
+| Cost | Linear per instance | Linear but distributed |
+| State | Easier, one instance | Harder, stateless required |
+| Suitable for | Database primaries, single-node services | Web tier, stateless workers |
 
-**Stateless design is a prerequisite for horizontal scaling:**
-- No local session state → use ElastiCache or DynamoDB
-- No local file storage → use S3 or EFS
-- No local in-memory caches with global state → use Redis
-- Configuration → environment variables or Parameter Store, not config files
+Stateless design is the prerequisite: sessions in ElastiCache or DynamoDB, files in S3 or EFS, global cache in Redis, configuration in environment variables or Parameter Store. Database scaling goes vertical first, then read replicas, then sharding. Sharding is the last resort: choose a key with even distribution and no cross-shard queries, implement it in the application, and accept that migrations become expensive.
 
-**Database scaling:**
-- Vertical first (easy, no architecture change) — RDS supports online instance class change (Multi-AZ: no downtime; Single-AZ: brief outage)
-- Read replicas for read scaling
-- Write scaling: hardest — requires sharding (application-level) or switching to DynamoDB/Aurora DSQL
-- **Sharding** is a last resort for relational DBs: pick shard key carefully (even distribution, no cross-shard queries), implement at application layer, migrations become very expensive
+#### Fault tolerance
 
----
+1. **Accept failure.** Disks, instances, AZs, and regions fail; design for recovery rather than prevention.
+2. **Idempotency.** `POST /order` creates a new order on every retry; `PUT /order/{idempotency-key}` creates once and no-ops after. Store client-generated UUID keys in DynamoDB and use a conditional write for at-most-once creation.
+3. **Retry with exponential backoff and jitter.** `sleep_time = (2 ** attempt) + random.uniform(0, 1)`. Without jitter, clients synchronize and create a thundering herd.
+4. **Circuit breaker.** Closed passes requests, open fails fast, half-open probes. Libraries: Resilience4j for Java, pybreaker for Python. AWS has no native breaker; implement it in code or a service mesh such as App Mesh or Istio.
+5. **Graceful degradation.** Search down shows "search unavailable" instead of 500; recommendations down shows popular items; payments slow queues the request and shows "processing".
+6. **Chaos engineering.** Terminate random instances, use AWS Fault Injection Service to stop instances, throttle APIs, or inject latency, and run game days to measure real RTO and RPO.
 
-### Chapter 16 — Designing for Fault Tolerance
+AZ failure runbook: ALB health checks detect unhealthy targets in about 30 seconds and stop routing; the ASG launches replacements in the surviving AZs in 2–5 minutes; RDS fails over in 60–120 seconds. Actual RTO for full capacity is 2–5 minutes. Run an AZ failure game day quarterly.
 
-#### Core Fault Tolerance Principles
+</details>
 
-**1. Accept failure, design for recovery, not prevention**
-AWS infrastructure fails. Disks fail, instances fail, AZs fail, regions fail. Architect assuming each component will fail at the worst possible time.
+### Cluster 4 — Operations, Security, and Cost (Chapters 5, 17–20)
 
-**2. Idempotency**
-Operations should produce the same result when retried:
+| Idea | Mechanism | Use when | Misuse |
+|---|---|---|---|
+| Elastic Beanstalk | PaaS over CloudFormation for a code ZIP | Small teams and internal tools | Complex multi-service architectures |
+| ECS and Fargate | Task definitions, task roles, service autoscaling | Container workloads | Long-lived credentials in the image |
+| KMS envelope encryption | Data key encrypts data; CMK encrypts the data key | Every regulated data store | Making the CMK policy broad |
+| Organizations and SCPs | Account per environment, SCP guardrails | Multi-team governance | One account for every environment |
+| Cost governance | Right-sizing, purchasing, idle cleanup, storage tier, tags | Every bill | Cost attribution without tags |
+
+<details>
+<summary>Reference tour — Beanstalk, containers, KMS, IAM at scale, quotas, cost, reference patterns</summary>
+
+#### Elastic Beanstalk
+
+Beanstalk is PaaS on top of CloudFormation: you supply a ZIP, it manages EC2, the ASG, the ELB, CloudWatch alarms, and deployment. Web server environments use an ALB plus ASG; worker environments poll SQS and run scheduled tasks.
+
+| Deployment policy | Downtime | Speed | Safety |
+|---|---|---|---|
+| All at once | Brief | Fastest | Lowest; all instances replaced at once |
+| Rolling | None | Slow | Medium; a percentage at a time |
+| Rolling with additional batch | None | Slowest | High; adds capacity first |
+| Immutable | None | Slow | Highest; new ASG, then traffic shift |
+| Blue/green | None | Controlled | Highest; swap environment URLs |
+
+Use rolling with additional batch in staging and immutable or blue/green in production; all-at-once belongs in development. `.ebextensions` config files customize the environment, for example writing an nginx `client_max_body_size 20M` file and reloading nginx. Beanstalk limits control over networking, security, and IAM; complex architectures use CloudFormation, CDK, or Terraform directly.
+
+#### Containers
+
+A task definition specifies image, CPU and memory, port mappings, environment variables, logging, volumes, and the task IAM role. A minimal definition sets `"cpu": "512"`, `"memory": "1024"`, a `taskRoleArn`, a container image, `containerPort`, environment, and the `awslogs` driver with a log group and stream prefix.
+
+Fargate is serverless: AWS manages the hosts, you size each task, and you pay more per task with no cluster operations. The EC2 launch type means you manage instance types and scaling, which costs less at sustained utilization and more in operations. ECR is the private registry, integrates natively with ECS and EKS, scans images on push with Clair, and should expire old images with lifecycle policies. ECS service autoscaling targets CPU, memory, or a custom metric such as queue depth; target tracking at 60% CPU adds and removes tasks.
+
+#### KMS and TLS
+
+KMS stores keys centrally and never releases plaintext key material. A customer-managed key is created and audited by you in CloudTrail; an AWS-managed key such as `aws/s3` is free and less controllable. CMKs can rotate annually while old material remains for decryption.
+
+Envelope encryption: the application requests a data key, KMS returns a plaintext key and an encrypted copy wrapped by the CMK, the application encrypts data with the plaintext key, stores the ciphertext plus the encrypted key, and discards the plaintext key. Decryption sends the encrypted key to KMS and gets the plaintext key back. The CMK never touches the data, KMS handles only small key operations, and rotation re-wraps the data key without re-encrypting the data. Keep key policies narrow.
+
+TLS: terminate at the ALB with a free, auto-renewing ACM certificate; enforce SSL on RDS with `rds.force_ssl`; enable in-transit encryption on ElastiCache Redis at cluster creation; require HTTPS on S3 with the `aws:SecureTransport` condition. ACM certificates cannot be exported, so non-AWS services use Let's Encrypt.
+
+#### IAM at organization scale
+
+Cross-account access: create a role in the production account whose trust policy allows the developer account, attach a permissions policy, assume it with `aws sts assume-role --role-arn arn:aws:iam::AccountA:role/DevRole`, receive credentials valid 1–12 hours, and call production APIs. Developers never hold long-term production credentials and every action is in CloudTrail.
+
+An SCP can deny `ec2:RunInstances` outside approved regions with a `StringNotEquals` condition on `ec2:Region`, enforcing data sovereignty across an OU. The book's organization layout: a management account for billing only; a security OU with a security tooling account (GuardDuty, Security Hub, CloudTrail aggregation) and a log archive account; an infrastructure OU with shared services (Route 53, ECR, artifact registries); and a workload OU with dev, staging, and production accounts. Separate accounts contain blast radius: a compromised dev account cannot touch production, and bucket names cannot collide.
+
+#### Quotas and cost
+
+Quotas to request before an event, not during one: EC2 running vCPUs per region (32–64 by default depending on account age), Lambda concurrent executions (1,000), API Gateway requests per second (10,000), and load balancers per region (50). Plan 6–8 weeks ahead for high-traffic events.
+
+Four cost levers: right-sizing with CloudWatch and Compute Optimizer; matching the purchasing model to the workload (Reserved or Savings Plans for steady state, On-Demand for variable, Spot for fault-tolerant batch); removing idle resources such as unattached EBS volumes, idle RDS instances, old snapshots, and cross-AZ transfer, which Trusted Advisor finds; and storage tier optimization with S3 Intelligent-Tiering, RDS storage autoscaling, and Glacier for old backups. Cost Explorer visualizes spend by service, account, region, and tag. Budgets alert on cost, on usage (for example, Spot usage dropping and On-Demand rising), and on RI coverage below 80%.
+
+Tag every resource with `Environment`, `Team`, `Project`, and `CostCenter`, and enforce the tags with Config rules or SCPs. Trusted Advisor checks cost, performance, security, fault tolerance, and service limits; the full check set requires Business or Enterprise support at $100+/month.
+
+#### Reference patterns and interview material
+
+Three-tier web architecture: Route 53 for DNS, latency routing, and health checks; CloudFront for CDN, Lambda@Edge, WAF, and TLS; ALB for path routing and target groups; EC2, ECS, or EKS in private subnets; ElastiCache for sessions; S3 for assets and uploads; SQS plus a worker fleet; and Aurora with a writer and readers in data subnets. CloudWatch covers metrics, logs, and alarms; IAM roles are least privilege per service.
+
+Event-driven microservices: service A publishes to an EventBridge bus, a rule routes to Lambda for fast synchronous work, SQS plus workers for heavy async work, and Step Functions for multi-step workflows. Every failure path ends in a DLQ with monitoring and an alert.
+
+Data lake: sources feed Kinesis Firehose into an S3 raw zone, a Glue crawler discovers schema into the Glue Data Catalog, Athena queries S3 with SQL, QuickSight builds dashboards, and Glue ETL or EMR Spark writes a processed zone in Parquet or ORC.
+
+Decision framework: understand the requirement (throughput, latency, consistency, durability, scale, cost), identify the managed service, design for failure, then measure and iterate. Services to know cold: VPC, IAM, EC2/ECS/Lambda, Aurora/DynamoDB, S3, CloudWatch, SQS/SNS/EventBridge, ALB/CloudFront, and CloudFormation.
+
+The book's thesis: "The cloud is not just a different data center — it is a different way of building systems. Infrastructure as code, managed services instead of self-operated ones, and assuming hardware failure as normal operation are the mental shifts that separate engineers who use the cloud from engineers who architect with it."
+
+| Pattern | Services | Key parameter |
+|---|---|---|
+| Multi-AZ HA | ASG, ALB, RDS Multi-AZ | At least 2 AZs; ELB health checks |
+| Async decoupling | SQS, Lambda or EC2 workers | Visibility timeout = 6× processing time |
+| Event fan-out | SNS to multiple SQS queues | Filter policies per subscriber |
+| Caching | ElastiCache Redis | Cache-aside, TTL, `allkeys-lru` eviction |
+| Big data ingest | Kinesis Firehose to S3 | Buffer 128 MB or 300 s |
+| Serverless API | API Gateway and Lambda | Concurrency limit, warm-up, DLQ |
+| Container platform | ECS Fargate or EKS | Task roles, no hardcoded credentials |
+| Secret management | Secrets Manager and KMS | Rotation enabled, no environment-variable secrets |
+| Compliance audit | CloudTrail and AWS Config | Multi-region, all services, S3 with Object Lock |
+| Cost governance | Budgets, Cost Explorer, tags | Alert at 80% of budget |
+
+</details>
+
+## The Toolkit
+
+| Decision | Default | Choose differently when | Failure mode |
+|---|---|---|---|
+| Network layout | One `/16` VPC, three `/24` tiers per AZ | Peered or shared VPCs across accounts | Overlapping CIDRs block VPN and peering |
+| Compute | Managed containers or Lambda; EC2 for control | GPU, licensing, or kernel-level needs | Choosing EC2 for everything raises operations cost |
+| Relational data | RDS Multi-AZ with read replicas | Global write scaling needs Aurora or sharding | Standby treated as a read replica |
+| Key-value data | DynamoDB on-demand for spiky, provisioned for steady | Known steady throughput with cost targets | Hot partition throttling |
+| Object storage | S3 Standard with lifecycle rules | Archive after 30–90 days | Versioning without expiry grows the bill |
+| Decoupling | SQS between tiers | Fan-out to many subscribers needs SNS or EventBridge | Visibility timeout shorter than the work duplicates messages |
+| Availability | Two or three AZs, 2× capacity per AZ | Single-AZ only for dev | Two AZs sized for half peak fail at the worst time |
+| Cost | Savings Plans for baseline, Spot for batch | Compliance or licensing needs Dedicated Hosts | Spot on stateful primaries loses data every interruption |
+
+### Choose the Purchasing Mix
+
+> **Question:** A steady-state web tier runs 24/7. A fault-tolerant image pipeline runs in bursts and can lose a worker at any time. Which purchasing mix fits both?
+
+| Option | Choice |
+|---|---|
+| **A** | All On-Demand for maximum flexibility |
+| **B** | Three-year all-upfront Reserved Instances for every instance |
+| **C** | Compute Savings Plans for the web baseline, Spot with a mixed-fleet ASG for the pipeline |
+| **D** | Dedicated Hosts for both tiers to reduce noisy neighbors |
+
+<details>
+<summary>Reveal the answer</summary>
+
+**C.** Savings Plans cover the steady baseline at up to 66% and apply across EC2, Lambda, and Fargate, so the commitment does not lock a specific family. The pipeline is interruption-tolerant, so Spot at up to 90% with a 2-minute warning, SQS buffering, idempotent workers, and an On-Demand base in the ASG is the correct fit. All On-Demand leaves the steady baseline at full price. Three-year all-upfront Reserved overcommits a bursty tier and locks the family. Dedicated Hosts are for licensing and compliance, not for price.
+
+</details>
+
+## Apply It
+
+**Answer skeleton:** boundary → failure domain → managed primitive → decoupling → operations and cost.
+
+### Scenario 1 — The Three-Tier VPC
+
+> **Predict:** A team puts the ALB, EC2, and RDS in one public subnet, opens the database group to `10.0.0.0/16`, and runs a single NAT gateway. Which three failures does this design invite?
+
+<details>
+<summary>Reveal the model answer</summary>
+
+First, the database is reachable from the internet path and from every host in the VPC; a single compromised instance reaches the data. Put RDS in a data subnet with no default route and allow only the application security group on 5432. Second, one NAT gateway is one AZ: when that AZ fails, private-subnet egress stops and the surviving AZ cannot reach the internet. Run one NAT gateway per AZ and route each private subnet to the local one. Third, a `/16` CIDR allow on the database bypasses least privilege and breaks when the VPC is peered with an overlapping range; reference the application security group instead.
+
+**What earns the point:** naming the blast radius, the AZ-scoped NAT, and the security-group chain rather than listing services.
+
+</details>
+
+### Scenario 2 — The Image Pipeline on Spot
+
+> **Predict:** Workers take 5 minutes per image, the SQS visibility timeout is 30 seconds, and the ASG is 100% Spot. What happens during a Spot interruption?
+
+<details>
+<summary>Reveal the model answer</summary>
+
+The 30-second visibility timeout expires long before the 5-minute job finishes, so a second worker picks up the same message and the image is processed twice. Set the timeout to 6× the expected processing time, about 30 minutes, and make the write idempotent with an image ID key so a duplicate is a no-op. A 100% Spot fleet loses capacity on every interruption; keep an On-Demand base in a mixed-fleet ASG, handle the 2-minute warning by stopping the pickup of new work and finishing the current job, and route poison messages to a DLQ after a bounded number of receives.
+
+**What earns the point:** the visibility-timeout arithmetic plus idempotency, not just "use Spot with a queue."
+
+</details>
+
+### Scenario 3 — The AZ Failure
+
+> **Predict:** A service runs 8 instances across 2 AZs, 4 in each, and RDS Multi-AZ. One AZ loses power. Walk through what the user sees.
+
+<details>
+<summary>Reveal the model answer</summary>
+
+The ALB health check marks the 4 targets in the failed AZ unhealthy within about 30 seconds and stops routing to them. The 4 survivors now carry 2× their normal load, so latency rises unless the ASG was provisioned for 2× peak or has a minimum of 2 per AZ. RDS fails over to the standby in 60–120 seconds; connections reset and the application must retry, otherwise users see 500s for the failover window. The ASG launches replacements in the surviving AZs in 2–5 minutes. Full capacity returns in 2–5 minutes, which is the RTO the game day should verify.
+
+**What earns the point:** the timings and the 2× capacity rule, plus the client retry requirement.
+
+</details>
+
+## The 45-Minute Defense
+
+### Checkpoint 1 — Multi-AZ Versus Read Replica
+
+<details>
+<summary>Why can the RDS Multi-AZ standby not serve reads?</summary>
+
+Multi-AZ replicates synchronously at the block level to a standby that exists for durability and failover. The standby is not readable and is not exposed as an endpoint; the DNS name moves to it only during failover. Read replicas use asynchronous replication, are readable, and are eventually consistent, which is why they scale reads but do not replace Multi-AZ for availability.
+
+</details>
+
+### Checkpoint 2 — The Boundary
+
+<details>
+<summary>Why does the book prefer security-group references over CIDR ranges?</summary>
+
+A reference to the application security group expresses "only this application may connect," survives IP changes from autoscaling and redeployment, and keeps the database unreachable from anything else. A CIDR range grants every host in the range, which is a larger blast radius and breaks when the network is renumbered or peered.
+
+</details>
+
+### Interview Simulator
+
+#### Question 1 — Walk me through a VPC design for a three-tier service.
+
+<details>
+<summary>Model answer</summary>
+
+One `/16` VPC, for example `10.0.0.0/16`, split into three `/24` tiers per AZ: public for the ALB and NAT gateways, private for application instances or tasks, and data for RDS and ElastiCache. AWS reserves 5 IPs per subnet, so each `/24` yields 254 usable addresses. The public route table sends `0.0.0.0/0` to the internet gateway; private subnets send it to a NAT gateway in the same AZ; data subnets have no default route. Security groups chain: ALB allows 443 from the internet, the app allows 8080 only from the ALB group, the database allows 5432 only from the app group. Two or three AZs, one NAT per AZ, and VPC flow logs to the log archive account.
+
+**What earns the point:** the three tiers, per-AZ NAT, and the security-group chain with a reason for each.
+
+</details>
+
+#### Question 2 — How do you run a batch pipeline at a 90% discount without losing work?
+
+<details>
+<summary>Model answer</summary>
+
+Use Spot for the worker tier, never for the database or a leader. Buffer work in SQS so an interruption only delays a message, set the visibility timeout to 6× the processing time, and make the handler idempotent with a client-generated key stored through a DynamoDB conditional write. Run a mixed-fleet ASG with an On-Demand base so capacity survives a Spot shortage, handle the 2-minute interruption notice by finishing the current item and stopping new pickups, and send poison messages to a DLQ with an alarm. Scale workers on queue depth, not CPU.
+
+**What earns the point:** idempotency and the interruption path, not only "Spot is cheap."
+
+</details>
+
+#### Question 3 — An AZ fails during peak. What does the user see, and what must be true?
+
+<details>
+<summary>Model answer</summary>
+
+The ALB detects unhealthy targets in about 30 seconds and stops routing to the failed AZ. The surviving AZ must carry 100% of traffic, so each AZ needs 2× peak capacity or an ASG minimum of 2. RDS fails over in 60–120 seconds and connections reset, so the client retries with backoff and jitter. The ASG replaces lost instances in 2–5 minutes, which is the RTO. The user sees elevated latency during the shift and brief errors during the database failover, not an outage, if all of that is true.
+
+**What earns the point:** separating detection, failover, and replacement timing, and naming the 2× rule.
+
+</details>
+
+### Spot the Mistake
+
+> **Scenario:** A candidate proposes one account for all environments, a single NAT gateway, the default RDS parameter group, a 30-second SQS visibility timeout for 5-minute jobs, and Spot for the production database.
+
+<details>
+<summary>Reveal the errors</summary>
+
+1. One account removes the blast-radius boundary; a compromised dev principal can reach production. Use account per environment with SCPs.
+2. One NAT gateway is AZ-scoped; its AZ failure removes egress for every private subnet. Run one per AZ.
+3. The default parameter group leaves `max_connections`, slow query logging, and buffer sizes untuned, which surfaces as connection exhaustion under load.
+4. A 30-second visibility timeout duplicates every 5-minute job. Use 6× the processing time and idempotent handlers.
+5. Spot gives a 2-minute warning and is unsuitable for a stateful database. Use On-Demand or Reserved with Multi-AZ.
+
+</details>
+
+### Teach-Back
+
+> **Explain the shared responsibility boundary using RDS and EC2, without notes.**
+
+<details>
+<summary>Model answer</summary>
+
+AWS secures the cloud: physical facilities, network hardware, the hypervisor, and patching of the managed engine. For RDS, AWS patches the database engine, but you still choose the subnet, the security group, encryption at creation, and whether the instance is publicly reachable. For EC2, you own the guest operating system, its patches, the installed agents, and the application. In both cases you own IAM, data classification, encryption keys, and audit logging. The boundary is not about who is at fault; it is about which control you must configure and prove.
+
+</details>
+
+## Failure Modes
+
+| Misapplication | What the user sees | Fix |
+|---|---|---|
+| Single NAT gateway | Egress stops for every private subnet when one AZ fails | One NAT gateway per AZ, with per-AZ routes |
+| Database open to a CIDR | A single compromised host reaches the data tier | Security-group references and a data subnet with no default route |
+| Default parameter group | Connection exhaustion and slow queries under peak | Tune `max_connections`, `slow_query_log`, and buffers |
+| Visibility timeout below the work time | Duplicate processing and double writes | 6× processing time plus an idempotency key |
+| Spot on stateful primaries | Data loss every interruption | On-Demand or Reserved with Multi-AZ |
+| Console changes outside CloudFormation | Drift, unreviewed exposure, failed rebuilds | Change sets, drift detection, and drift treated as an incident |
+| IMDSv1 left enabled | SSRF yields temporary credentials | Enforce IMDSv2 through metadata options or an SCP |
+| Quotas not raised | Launch failures during a traffic event | Request increases 6–8 weeks ahead |
+| Versioning without lifecycle | Storage cost grows with every object version | Expire non-current versions |
+
+## Flashcards
+
+<details>
+<summary>1. What are the three infrastructure layers, and which is the unit of redundancy?</summary>
+
+Region, Availability Zone, and edge location. The AZ is the unit of redundancy for multi-AZ designs; regions are independent, and edge locations serve CloudFront and Route 53.
+
+</details>
+
+<details>
+<summary>2. Where is the shared responsibility line for RDS?</summary>
+
+AWS patches the database engine and owns the physical infrastructure. You own the subnet and security group, encryption at creation, IAM access, credentials, and audit logging.
+
+</details>
+
+<details>
+<summary>3. In what order does IAM evaluate a request?</summary>
+
+Implicit deny, then all applicable policies; an explicit allow overrides the implicit deny; an explicit deny overrides every allow; an SCP can block an action that IAM allows.
+
+</details>
+
+<details>
+<summary>4. Why three subnet tiers?</summary>
+
+Public for ALBs and NAT gateways, private for compute with egress through NAT, and data for databases with no internet route. The tiers keep the data plane unreachable from the internet path.
+
+</details>
+
+<details>
+<summary>5. What consistency does S3 provide, and what is the per-prefix limit?</summary>
+
+Strong read-after-write consistency for all operations since December 2020. AWS partitions at 3,500 PUT/s and 5,500 GET/s per prefix.
+
+</details>
+
+<details>
+<summary>6. Multi-AZ or read replica for availability?</summary>
+
+Multi-AZ: synchronous block-level replication to a non-readable standby with 60–120 second failover. Read replicas are asynchronous, readable, and eventually consistent; they scale reads, not availability.
+
+</details>
+
+<details>
+<summary>7. What visibility timeout should an SQS consumer use?</summary>
+
+Six times the expected processing time. Shorter timeouts duplicate work while the first consumer is still processing; longer timeouts delay redelivery after a crash.
+
+</details>
+
+<details>
+<summary>8. When is Spot appropriate?</summary>
+
+Fault-tolerant, stateless work buffered by a queue, with idempotent handlers, a mixed-fleet ASG, and handling for the 2-minute interruption warning. Never for databases, leaders, stateful services, or latency-sensitive user paths.
+
+</details>
+
+<details>
+<summary>9. What are the four cost levers?</summary>
+
+Right-sizing, purchasing model, removing idle resources, and storage tier optimization, governed by consistent tags and budgets.
+
+</details>
+
+<details>
+<summary>10. Why build a golden AMI every month?</summary>
+
+It bakes in security patches, the CloudWatch and SSM agents, certificates, and compliance hardening, so every instance starts consistent and time-to-healthy stays short.
+
+</details>
+
+## One-Screen Cheat Card
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ AWS IN ACTION — THE ONE-SCREEN MODEL                                 │
+├──────────────────────────────────────────────────────────────────────┤
+│ 3 LAYERS    Region · AZ · Edge location                              │
+│ 3 MOVES     Boundary → managed primitive → failure and cost          │
+│ 1 TEST      What happens when one AZ disappears?                     │
+├──────────────────────────────────────────────────────────────────────┤
+│ BOUNDARY                                                             │
+│ Account per environment; SCP guardrails; CloudTrail to log archive   │
+│ VPC /16; three /24 tiers per AZ; 5 IPs reserved per subnet           │
+│ SG chain: ALB → app → data; never open the DB to a CIDR              │
+│ IMDSv2 enforced; no long-term credentials in code                    │
+├──────────────────────────────────────────────────────────────────────┤
+│ COMPUTE AND DATA                                                     │
+│ EC2: family by profile; Graviton 20% cheaper per vCPU-hour           │
+│ Purchasing: Savings Plans 66% · Reserved 30–60% · Spot 90%           │
+│ S3: 11 nines; strong since 2020; 3,500 PUT / 5,500 GET per prefix     │
+│ EBS: gp3 default; io2 256K IOPS; instance store is ephemeral         │
+│ RDS: Multi-AZ 60–120 s failover; 5 read replicas; lag decides reads  │
+│ DynamoDB: 116 RCU / 12 WCU for 1M users; shard hot keys              │
+├──────────────────────────────────────────────────────────────────────┤
+│ FAILURE                                                              │
+│ Two AZs active-active; 2× peak per AZ or min ASG 2                   │
+│ SQS: visibility 6× work; long poll 20 s; FIFO 5-min dedupe           │
+│ Retry with jitter; idempotency key; circuit breaker; degrade         │
+│ AZ RTO 2–5 min (ALB 30 s · RDS 60–120 s · ASG 2–5 min)               │
+├──────────────────────────────────────────────────────────────────────┤
+│ COST                                                                 │
+│ 4 levers: right-size · purchase · remove idle · tier storage         │
+│ Tags: Environment · Team · Project · CostCenter; alert at 80%        │
+│ Quotas: vCPU, Lambda 1,000, API GW 10,000 rps; ask 6–8 weeks early   │
+└──────────────────────────────────────────────────────────────────────┘
 ```
-Bad:  POST /order → creates a new order each time (double-charge on retry)
-Good: PUT /order/{idempotency-key} → creates order if not exists, no-ops if already created
-```
-Use idempotency keys (UUID generated by client) stored in DynamoDB. DynamoDB conditional write ensures at-most-once creation.
 
-**3. Retry with exponential backoff + jitter**
-```python
-import random, time
-for attempt in range(max_attempts):
-    try:
-        return make_api_call()
-    except ThrottlingException:
-        sleep_time = (2 ** attempt) + random.uniform(0, 1)  # jitter
-        time.sleep(sleep_time)
-raise MaxRetriesExceeded()
-```
-Without jitter: all retrying clients synchronize and create a thundering herd. Full jitter breaks the synchronization.
-
-**4. Circuit breaker**
-Prevent cascading failures. If a downstream service is failing, stop calling it immediately:
-```
-Closed (normal): requests flow through
-Open (failure detected): requests fail-fast without calling downstream
-Half-Open (probe): periodic test request — if success, move to Closed
-```
-Libraries: Resilience4j (Java), pybreaker (Python). AWS has no native circuit breaker — implement in code or use a service mesh (App Mesh/Istio).
-
-**5. Graceful degradation**
-When a component fails, serve degraded (but functional) responses:
-```
-Search service down → show "search unavailable" instead of 500
-Recommendation service down → show popular items instead of personalized
-Payment service slow → queue the request, show "processing" status
-```
-
-**6. Chaos engineering**
-Deliberately inject failures to test resilience:
-- Terminate random EC2 instances (Netflix Chaos Monkey approach)
-- AWS Fault Injection Service (FIS): managed chaos experiments — stop instances, throttle APIs, inject network latency
-- Run game days: simulate AZ failure, test actual RTO/RPO
-
-**The operational runbook for AZ failure:**
-```
-Trigger: AZ-1a loses power
-Expected behavior:
-  1. ALB health checks detect unhealthy targets in AZ-1a (30s)
-  2. ALB stops routing to AZ-1a (immediate after health check)
-  3. ASG detects unhealthy instances, launches replacements in AZ-1b and AZ-1c (2-5 min)
-  4. RDS fails over to standby in AZ-1b (60-120s)
-Actual RTO: 2-5 minutes for full capacity restoration
-Verify: run AZ failure game day quarterly
-```
-
----
-
-## Part 5: Managing and Securing Your AWS Infrastructure
-
-### Chapter 17 — Containers: ECS and Docker
-
-*(Detailed in `ecs.md` and `eks.md` in CloudArchitecture/aws/.)*
-
-**Book's key container lessons:**
-
-**Task definition:** The container spec — image, CPU/memory, port mappings, environment variables, logging, volumes, IAM task role.
-
-```json
-{
-  "family": "api-task",
-  "cpu": "512",
-  "memory": "1024",
-  "taskRoleArn": "arn:aws:iam::123:role/api-task-role",
-  "containerDefinitions": [{
-    "name": "api",
-    "image": "123.dkr.ecr.us-east-1.amazonaws.com/api:v1.2.3",
-    "portMappings": [{"containerPort": 8080}],
-    "environment": [{"name": "ENV", "value": "prod"}],
-    "logConfiguration": {
-      "logDriver": "awslogs",
-      "options": {"awslogs-group": "/ecs/api", "awslogs-region": "us-east-1", "awslogs-stream-prefix": "ecs"}
-    }
-  }]
-}
-```
-
-**Fargate vs EC2 launch type:**
-- **Fargate:** serverless — AWS manages the underlying EC2 instances. You define CPU/memory per task. No cluster capacity management. Higher cost-per-task, zero ops.
-- **EC2 launch type:** you manage the EC2 cluster (instance types, scaling). Lower cost for sustained workloads, higher ops overhead.
-
-**ECR (Elastic Container Registry):** Private container image registry. Integrates with ECS/EKS natively — no Docker Hub credentials needed. Enable image scan-on-push (uses Clair vulnerability scanner). Set lifecycle policies to expire old images.
-
-**Service auto scaling:** ECS services scale based on CloudWatch metrics:
-- CPU/memory utilization (task-level)
-- Custom metrics (queue depth, request count)
-- Target tracking: maintain CPU at 60% → add/remove tasks
-
----
-
-### Chapter 18 — Protecting Your Data: Encryption and KMS
-
-#### Encryption at Rest
-
-**AWS Key Management Service (KMS):**
-- Manage cryptographic keys centrally
-- Keys never leave KMS in plaintext — all encrypt/decrypt operations happen inside KMS hardware
-- **CMK (Customer Managed Key):** you create, control, and can audit usage in CloudTrail
-- **AWS Managed Key:** AWS creates and manages for a service (e.g., `aws/s3`, `aws/rds`). Less control, free.
-- **Key rotation:** CMKs can auto-rotate annually. Old key material is retained for decryption of old data.
-
-**Envelope encryption (the pattern KMS uses):**
-```
-1. Application requests DataKey from KMS
-2. KMS generates: {plaintext DataKey, encrypted DataKey (wrapped with CMK)}
-3. Application uses plaintext DataKey to encrypt data
-4. Application stores: {encrypted data, encrypted DataKey}
-5. Discard plaintext DataKey (never persisted)
-6. Decryption: send encrypted DataKey to KMS → receive plaintext DataKey → decrypt data
-```
-
-This pattern means:
-- The CMK never touches your data directly
-- KMS processes only tiny DataKey operations (not your large data)
-- You can re-encrypt (rotate) just by calling KMS with the old encrypted DataKey, getting a new one, without re-encrypting the data
-
-**Key policies:** KMS keys have resource-based policies controlling who can use/manage them. Never make the CMK policy too permissive — use fine-grained conditions.
-
-#### Encryption in Transit
-
-**TLS everywhere:**
-- ALB: terminate TLS at ALB (ACM certificates — free, auto-renew), forward HTTP or TLS to targets
-- RDS: enforce SSL connections (parameter group `rds.force_ssl`)
-- ElastiCache Redis: in-transit encryption (enable at cluster creation)
-- S3: enforce HTTPS only via bucket policy condition `aws:SecureTransport`
-
-**ACM (AWS Certificate Manager):** Free TLS certificates for ALB, CloudFront, API Gateway. Auto-renews. Cannot export the private key (designed for use with AWS services only). For non-AWS services, use Let's Encrypt.
-
----
-
-### Chapter 19 — Controlling Access: IAM Deep Dive
-
-*(Core concepts covered in `iam.md`.)*
-
-**Book's advanced IAM lessons:**
-
-**Cross-account access (role assumption):**
-```
-Account A (production) has resources.
-Account B (developer laptops) has IAM users.
-
-Setup:
-  1. Create role in Account A: trust policy allows Account B principal to assume it
-  2. Attach permissions policy to role: what the role can do in Account A
-  3. Developers in Account B: `aws sts assume-role --role-arn arn:aws:iam::AccountA:role/DevRole`
-  4. Receive temporary credentials (valid 1-12 hours)
-  5. Use credentials to call Account A APIs
-```
-
-This enables: developers never have long-term credentials to production. All production access is via assumed role, auditable in CloudTrail.
-
-**SCPs (Service Control Policies):**
-Applied at Organization level. Act as guardrails — even if an account's IAM policy allows an action, the SCP can block it:
-```json
-{
-  "Effect": "Deny",
-  "Action": ["ec2:RunInstances"],
-  "Resource": "*",
-  "Condition": {"StringNotEquals": {"ec2:Region": ["us-east-1", "eu-west-1"]}}
-}
-```
-This SCP prevents launching EC2 in any region other than us-east-1 and eu-west-1 — enforces data sovereignty across all accounts in the OU.
-
-**AWS Organizations best practices:**
-```
-Root
-├── Management Account (billing only, no workloads)
-├── Security OU
-│   ├── Security Tooling Account (GuardDuty master, Security Hub master, CloudTrail aggregator)
-│   └── Log Archive Account (centralized CloudTrail, Config, VPC Flow Logs storage)
-├── Infrastructure OU
-│   └── Shared Services Account (Route 53, ECR, Artifact registries)
-├── Workload OU
-│   ├── Dev Account
-│   ├── Staging Account
-│   └── Production Account
-```
-
-Separate accounts = blast radius containment. A compromised Dev account can't touch Production. S3 bucket name conflicts don't exist across accounts.
-
----
-
-### Chapter 20 — Limits and Cost Management
-
-#### Service Quotas (formerly Limits)
-
-Every AWS service has quotas — request increases before you need them, not during an incident:
-- EC2: running instance vCPUs per region (default 32–64 depending on account age)
-- Lambda: concurrent executions (1,000 default)
-- API Gateway: requests/s (10,000 default)
-- ELB: load balancers per region (50 default)
-
-**Process:** AWS Console → Service Quotas → select service → Request increase → fill reason. Plan capacity 6-8 weeks ahead for high-traffic events.
-
-#### Cost Optimization Framework
-
-**The four levers:**
-
-1. **Right-sizing:** Use CloudWatch metrics + Compute Optimizer to find over-provisioned instances. EC2 Compute Optimizer analyzes vCPU/memory usage and recommends the optimal instance type.
-
-2. **Purchasing model:** Match commitment to workload:
-   - Steady-state: Reserved (1-year convertible) or Compute Savings Plans
-   - Variable: On-Demand
-   - Fault-tolerant batch: Spot (up to 90% off)
-
-3. **Unused/idle resources:** EBS volumes attached to stopped instances, idle RDS instances, old snapshots, data transfer between AZs. AWS Trusted Advisor identifies these.
-
-4. **Storage tier optimization:** S3 Intelligent-Tiering, RDS storage auto-scaling, Glacier for old backups.
-
-**Cost Explorer:** Visualize spending by service, account, region, tag. Identify cost anomalies. Forecast future spend.
-
-**AWS Budgets:** Set spending thresholds and receive alerts:
-- Cost budget: alert when actual or forecast exceeds $X
-- Usage budget: alert when EC2 Spot usage drops (you're paying On-Demand unexpectedly)
-- Reserved Instance coverage: alert when RI coverage drops below 80%
-
-**Tagging strategy:** Tag every resource with: `Environment`, `Team`, `Project`, `CostCenter`. Enforce via Config rules or SCPs. Without consistent tags, cost attribution is guesswork.
-
-```
-aws:ResourceTag/Environment = prod
-aws:ResourceTag/Team = platform
-aws:ResourceTag/Project = auth-service
-aws:ResourceTag/CostCenter = 42
-```
-
-**Trusted Advisor:** Automated best-practice checks across five categories:
-- Cost Optimization (idle resources, RI recommendations)
-- Performance (over-utilized instances, CloudFront config issues)
-- Security (open SGs, MFA on root, key rotation)
-- Fault Tolerance (no Multi-AZ, old snapshots)
-- Service Limits (approaching quota limits)
-
-Full Trusted Advisor requires Business or Enterprise Support plan ($100+/month).
-
----
-
-## Key Architectural Patterns (Cross-Chapter)
-
-### The Three-Tier Web Architecture (AWS Reference)
-
-```
-Internet
-  ↓ HTTPS
-Route 53 (DNS, latency routing, health checks)
-  ↓
-CloudFront (CDN, Lambda@Edge, WAF, TLS termination)
-  ↓
-ALB (path routing, target groups, health checks)
-  ↓ HTTP
-EC2 / ECS / EKS (stateless app tier, in private subnets)
-  ├→ ElastiCache (session store, object cache)
-  ├→ S3 (static assets, user uploads)
-  ├→ SQS → Worker fleet → S3 / external API
-  └→ RDS Aurora (primary: writes, replicas: reads, in data subnets)
-
-All tiers: CloudWatch metrics + logs + alarms
-IAM: least-privilege roles per service
-```
-
-### The Event-Driven Microservices Pattern
-
-```
-Service A → publishes event to EventBridge bus
-  ↓ rule match
-Service B (Lambda): reacts synchronously, fast processing
-Service C (SQS → Worker): reacts async, heavy processing
-Service D (Step Functions): reacts with multi-step workflow
-
-All failures → DLQ → monitoring → alert
-```
-
-### The Data Lake Pattern
-
-```
-Raw sources → Kinesis Firehose → S3 (raw zone)
-                               ↓
-                         Glue Crawler (schema discovery)
-                               ↓
-                         Glue Data Catalog
-                               ↓
-                         Athena queries (SQL on S3)
-                               ↓
-                         QuickSight (BI dashboard)
-
-Transformations:
-  Glue ETL or EMR Spark → S3 (processed zone, Parquet/ORC)
-```
-
----
-
-## Principal Engineer Interview Takeaways
-
-### The Decision Framework
-
-Every architectural decision in this book follows the same structure:
-1. **Understand the requirement** — throughput, latency, consistency, durability, scale, cost
-2. **Identify the managed service** — don't build what AWS operates
-3. **Design for failure** — what happens when each component fails?
-4. **Measure and iterate** — capacity estimation first, then observe actual usage
-
-### Services You Must Know Cold
-
-| Service | Why it appears in every design |
-|---------|-------------------------------|
-| VPC | Every workload runs in a VPC |
-| IAM | Every API call is authorized by IAM |
-| EC2 / ECS / Lambda | Compute choice drives architecture |
-| RDS Aurora / DynamoDB | Data tier — biggest architectural decision |
-| S3 | Universal durable storage |
-| CloudWatch | Observability plane |
-| SQS / SNS / EventBridge | Decoupling and event routing |
-| ALB / CloudFront | Traffic ingress |
-| CloudFormation | Everything as code |
-
-### The Book's Core Thesis for Principal Engineers
-
-> "The cloud is not just a different data center — it is a different way of building systems. Infrastructure as code, managed services instead of self-operated ones, and assuming hardware failure as normal operation are the mental shifts that separate engineers who use the cloud from engineers who architect with it."
-
-The second edition makes this concrete: every chapter ends with an operational example, not a theoretical diagram. The mark of a principal engineer is knowing not just *what* to choose, but *how to configure it, operate it, and debug it when it breaks*.
-
----
-
-## Quick Reference Card
-
-| Pattern | AWS Services | Key parameter |
-|---------|-------------|---------------|
-| Multi-AZ HA | ASG + ALB + RDS Multi-AZ | Min 2 AZs, health checks on ELB |
-| Async decoupling | SQS + Lambda/EC2 workers | Visibility timeout = 6× processing time |
-| Event fan-out | SNS → multiple SQS | Filter policies per subscriber |
-| Caching | ElastiCache Redis | Cache-aside; TTL; eviction = allkeys-lru |
-| Big data ingest | Kinesis Firehose → S3 | Buffer: 128 MB or 300s |
-| Serverless API | API GW + Lambda | Concurrency limit, warm-up, DLQ |
-| Container platform | ECS Fargate / EKS | Task roles, no hardcoded credentials |
-| Secret management | Secrets Manager + KMS | Rotation enabled, no env var secrets |
-| Compliance audit | CloudTrail + AWS Config | Multi-region, all services, S3 with lock |
-| Cost governance | Budgets + Cost Explorer + Tags | Alert at 80% of budget |
+## Read or Skip?
+
+| Read if | Skip if |
+|---|---|
+| You are preparing for an AWS design round or a landing-zone review | You need current prices, quotas, or instance types; verify against AWS documentation |
+| You need the failure-domain and cost arithmetic behind a service list | You want a certification study guide; this is a design book |
+| You want the operational detail behind S3, RDS, SQS, IAM, and VPC decisions | You need deep internals of one service; use the technology deep dives |
+
+## Related
+
+| Document | Connection |
+|---|---|
+| [AWS service map](../../CloudArchitecture/aws/README.md) | The per-service deep dives this book connects |
+| [VPC networking](../../CloudArchitecture/aws/vpc-networking.md) | Subnets, routes, security groups, and NAT in more detail |
+| [IAM](../../CloudArchitecture/aws/iam.md) | Policy evaluation, roles, and least privilege |
+| [RDS and Aurora](../../CloudArchitecture/aws/rds-aurora.md) | Multi-AZ, replicas, and failover behavior |
+| [S3](../../CloudArchitecture/aws/s3.md) | Storage classes, lifecycle, and replication |
+| [CloudWatch](../../CloudArchitecture/aws/cloudwatch.md) | Metrics, alarms, logs, and the operational metrics from Chapter 13 |
+| [Building Secure and Reliable Systems](building-secure-reliable-systems-google.md) | The security and recovery principles behind the AWS controls |
+| [Observability Engineering](observability-engineering-majors-fong-jones-miranda.md) | Turning CloudWatch metrics and logs into SLOs and incident practice |
+
+## Confidence Check
+
+- [ ] 1 — I recognize the services and the three infrastructure layers
+- [ ] 2 — I can explain the shared responsibility boundary and the VPC tiers
+- [ ] 3 — I can draw the build order from boundary to operations
+- [ ] 4 — I can choose a compute, data, and purchasing option with a reason
+- [ ] 5 — I can defend the AZ-failure arithmetic and the cost levers under follow-ups
