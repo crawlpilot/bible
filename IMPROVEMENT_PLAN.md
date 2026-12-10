@@ -42,7 +42,7 @@ This pass fixed the front door, added a 10-document AI engineering section, adde
 | HLD | ★★★★★ | ★★★★★ | ★★★★☆ | Classic set complete; next: search/typeahead, payment ledger, crawler |
 | LLD | ★★★★★ | ★★★★☆ | ★★★★☆ | Pattern numbering collisions across subfolders; system-components index |
 | technologies | ★★★★★ | ★★★★☆ | ★★★★★ | Priority deep dives complete; HBase/ScyllaDB/Spanner are lower priority |
-| Architecture | ★★★★★ | ★★★★★ | ★★★★☆ | Review playbook, decomposition, sagas, and schema design added; next: contract testing, isolation levels, multi-region topology |
+| Architecture | ★★★★★ | ★★★★★ | ★★★★★ | All 14 gap items closed: isolation and write skew, connection pooling, event-sourced schemas, migration runbook, contract testing, gateway and discovery, consolidation, CAP/PACELC, quorum mechanics, linearizability testing, multi-region topology, AI platform ADR, supersession example, ADR review. Next: multi-region cost model, schema-registry operations |
 | Development | ★★★★☆ | ★★★★☆ | ★★★★☆ | Testing strategy added; no API versioning/performance docs |
 | Security | ★★★☆☆ | ★★★☆☆ → ★★★★☆ | ★★★☆☆ | AI security labs, supply chain, more hands-on exercises |
 | Leadership | ★★★★☆ | ★★★★☆ | ★★★★☆ | Story bank needs real input; subfolder indexes added |
@@ -248,6 +248,7 @@ Verified locally: `node --test` passes 11/11; `node src/gate.mjs` passes 12/12 w
 | Pilot on eight flagship HLDs | ✅ [URL shortener](HLD/designs/url-shortener.md) + [News feed](HLD/designs/news-feed.md) + [Chat system](HLD/designs/chat-system.md) + [Ride matching](HLD/designs/ride-matching.md) + [Rate limiter](HLD/designs/rate-limiter.md) + [Video streaming](HLD/designs/video-streaming.md) + [Notification platform](HLD/designs/notification-platform.md) + [Ad click aggregator](HLD/designs/ad-click-aggregator.md) |
 | Apply the format to Architecture | ✅ [Review playbook](Architecture/architecture-review-playbook.md), [Service decomposition](Architecture/microservices/service-decomposition.md), [Saga orchestration vs choreography](Architecture/microservices/saga-orchestration-vs-choreography.md), [Schema and index design](Architecture/db-design/schema-and-index-design.md) |
 | Apply the format to Body of Work | ✅ [Case-study playbook](Body_Of_Work/case-study-playbook.md), [Template](Body_Of_Work/case-study-template.md), [Thanos case study](Body_Of_Work/thanos-global-metrics-platform.md) |
+| Book summaries learning redesign | ✅ Audit, plan, and checker: [Books/summaries/LEARNING_REDESIGN.md](Books/summaries/LEARNING_REDESIGN.md), [scripts/books-health.mjs](scripts/books-health.mjs). Pilots next: DDIA, Influence, The Staff Engineer's Path, A Philosophy of Software Design |
 | Convert the next three flagship HLDs | 🔲 |
 | Retrofit the interaction toolkit onto url-shortener, news-feed, chat-system, and ad-click-aggregator | 🔲 |
 | Convert section hubs to learning paths | 🔲 |

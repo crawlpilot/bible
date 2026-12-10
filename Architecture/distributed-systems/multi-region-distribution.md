@@ -232,6 +232,149 @@ def get_user_home_region(user_id: str) -> str:
 
 ---
 
+## Service Topology and Data Residency
+
+The GDPR section above answers "where may the data live". This section answers the next question: **which services may run where, and what happens when a region fails?**
+
+### The Three Service Classes
+
+| Class | State | Deployed | Routed by | Example |
+|---|---|---|---|---|
+| **Global stateless** | None | Every region | Nearest region | Catalog, search, static API |
+| **Regional cell** | Regional | Per cell | User or tenant home cell | Checkout, cart, orders |
+| **Global stateful** | Global | Few regions | Home region or anycast | Identity directory, billing, fraud |
+
+Most systems need all three. The mistake is treating every service as global: a global service with regional data is either a latency problem or a residency violation, depending on which region answers.
+
+### Cell-Based Topology
+
+A **cell** is a complete stack — compute, cache, and a regional database — that serves a subset of users. Cells bound the blast radius in a way that regions cannot.
+
+```mermaid
+flowchart TB
+    R[Global router<br/>user -> cell] --> C1[Cell 1<br/>eu-west]
+    R --> C2[Cell 2<br/>eu-central]
+    R --> C3[Cell 3<br/>us-east]
+    C1 --> D1[(Regional DB<br/>PII stays here)]
+    C2 --> D2[(Regional DB)]
+    C3 --> D3[(Regional DB)]
+    R --> G[(Global directory<br/>user -> cell, no PII)]
+
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+
+    class R client
+    class C1,C2,C3 write
+    class D1,D2,D3,G storage
+```
+
+**What to notice:** the router knows the cell, not the data. The global directory maps an opaque `user_id` to a cell and contains no PII, so it can replicate globally without a residency problem.
+
+| Decision | Rule | Why |
+|---|---|---|
+| Cell size | 3–10% of traffic | A cell failure should be survivable, not fatal |
+| Cell count | Enough to isolate tenants and regions | 20 cells at 5% each bounds the blast radius |
+| Cross-cell calls | Avoid on the request path | They reintroduce the shared dependency |
+| Cell migration | Dual-write, verify, cut over, delete | Moving a tenant is a migration, not a config change |
+| Router availability | Cached locally, with a stale fallback | The router must not be a single point of failure |
+
+### Classify the Data Before the Topology
+
+| Data | Class | May cross a border? | Replication |
+|---|---|---|---|
+| Name, email, address, IP | Residency-bound PII | No | Home region only |
+| Opaque `user_id` | Global | Yes | Global directory |
+| Catalog, content, feature flags | Global | Yes | Full replication |
+| Payment instruments | Residency-bound plus PCI | No | Home region, tokenised |
+| Aggregated analytics | Derived | Usually yes, if not re-identifiable | Regional or aggregated global |
+| Logs containing PII | Residency-bound | No | Redact before export |
+
+The classification is the input to the topology. A service that reads a residency-bound table cannot be deployed globally without a routing rule.
+
+### Residency-Aware Failover
+
+This is the constraint most multi-region designs miss. If `eu-west` fails, you cannot fail EU personal data over to `us-east`.
+
+| Failure | Naive failover | Correct behaviour |
+|---|---|---|
+| `eu-west` unavailable | Send EU traffic to `us-east` | Fail over to `eu-central`, or degrade EU writes |
+| `eu-central` also unavailable | Send EU traffic to `us-east` | Reject EU writes; keep reads from the last known state |
+| Network partition between EU regions | Merge both sides | Keep each side local; reconcile within the jurisdiction |
+| Global directory unavailable | Route by geoIP | Cached mapping, then geoIP, then a safe default |
+
+**RTO and RPO differ by data class.** Residency-bound data can only fail over within its jurisdiction, so the DR region must be chosen for legal proximity, not just latency. A failover that violates residency is worse than downtime: it is a reportable event.
+
+> [!WARNING]
+> Test the failover with the residency rule enabled. A DR plan that says "fail over to the nearest healthy region" will move EU PII to the US on the first real test, and nobody will notice until the audit.
+
+### The Routing Table
+
+```text
+user_id (opaque)  -> home_cell      global, 50M rows x 40 B = 2 GB
+tenant_id         -> legal_entity   global, small
+legal_entity      -> region         global, static
+```
+
+| Property | Value | Consequence |
+|---|---|---|
+| Size | 2 GB for 50M users | Fits in memory; can be cached at the edge |
+| Update rate | Low | Changes are migrations, not routine writes |
+| Read path | Every request | Must be cached with a stale fallback |
+| Failure mode | Stale route | Wrong region, higher latency, possible residency breach |
+
+A stale route is not just slow. If a user's data has moved and the router still points at the old cell, the request either reads stale data or crosses a border. Route changes need the same expand-contract discipline as a schema change: dual-route, verify, then cut over.
+
+### Global Services That Need Global Data
+
+Some services genuinely need a global view: identity, billing, fraud, and abuse. The pattern is to keep the **directory** global and the **payload** regional.
+
+| Service | Global part | Regional part |
+|---|---|---|
+| Identity | `user_id -> region`, credential hash | Profile, PII, sessions |
+| Billing | Account to legal entity | Invoices, payment methods |
+| Fraud | Aggregated risk features | Transaction detail |
+| Abuse | Blocklist of hashed identifiers | Content and reports |
+
+The global part must be small, non-PII, and replicated with a consensus or a conflict-free rule. The moment it contains PII, the residency constraint applies to it too.
+
+### Decision Table
+
+| Situation | Topology | Why |
+|---|---|---|
+| All data is non-PII | Global services, regional replicas | Latency and availability only |
+| PII in one jurisdiction | Single region plus in-jurisdiction DR | Residency bounds the failover set |
+| PII in multiple jurisdictions | Cells per jurisdiction, global directory | Each cell stays legal; the directory stays small |
+| A tenant requires data localisation | Dedicated cell per tenant | Contractual and legal isolation |
+| Global low-latency reads of non-PII | Full replication | No residency constraint |
+| Global writes of PII | Do not; route to the home cell | Writes cannot be merged across borders |
+
+### Checkpoint — Topology and Residency
+
+<details>
+<summary>Why can the global directory contain a user ID but not an email address?</summary>
+
+Because the user ID is opaque and does not identify a person without the mapping held in the regional store. The email is PII, so storing it globally transfers personal data across borders. The directory is a routing index, not a customer record.
+
+</details>
+
+<details>
+<summary>What is wrong with "fail over to the nearest healthy region"?</summary>
+
+It ignores the legal jurisdiction of the data. The nearest healthy region may be in another country, which turns a availability incident into a residency breach. Failover must be constrained to regions that may legally hold the data, even if that means a longer RTO or a degraded service.
+
+</details>
+
+<details>
+<summary>When is a cell better than a region?</summary>
+
+When the blast radius must be smaller than a region. A region failure takes out every tenant in it; a cell failure takes out 3–10% of tenants. Cells also let you migrate a single tenant without moving the whole region.
+
+</details>
+
+---
+
 ## CRDTs for Multi-Region Conflict-Free Writes
 
 For data that can be expressed as a CRDT (see `crdts-and-conflict-resolution.md`), you get conflict-free multi-region writes:
@@ -397,6 +540,204 @@ What consistency level?
 | Active-active CRDTs | Low | Low | Eventual (convergent) | High | Carts, counters |
 | Home-region routing | Low (writes to home) | Low (local reads) | Read-your-writes | Medium | Multi-tenant SaaS |
 | Spanner-style | High (~14ms) | Low | External consistency | Very High | Global financial |
+
+---
+
+## Checkpoint — The Multi-Region Test
+
+<details>
+<summary>What is the difference between RPO and RTO?</summary>
+
+RPO is how much data you can lose, measured in time — the gap between the last durable write and the failure. RTO is how long you can be down before recovery completes. Asynchronous replication gives a low RTO with a non-zero RPO; synchronous replication gives near-zero RPO at the cost of write latency and availability. The two are separate budget lines and are often conflated in a single "DR" number.
+
+</details>
+
+<details>
+<summary>Why can residency-bound data not fail over to the nearest healthy region?</summary>
+
+Because the nearest region may be in another jurisdiction. Moving EU personal data to the US to restore availability turns an outage into a compliance incident, which is worse: it is reportable, it carries a fine, and it may be irreversible once the data has been processed there. The failover set must be the regions that may legally hold the data, even if the RTO is longer.
+
+</details>
+
+<details>
+<summary>Why does home-region routing give read-your-writes more cheaply than global consensus?</summary>
+
+Because the writes for one user go to one region, so there is no concurrent writer to coordinate with and no cross-region round trip on the write path. The read can be served locally once that region has applied the write, and other regions only need the replicated copy for display. The cost is that a user's latency depends on their distance from their home region, and moving a user is a migration.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How would you design a globally distributed service with low latency everywhere?"
+
+<details>
+<summary>Model answer</summary>
+
+Start from the data, not the map. Partition by owner so each user has a home region: writes go there, reads are served locally with read-your-writes, and other regions get an asynchronous copy. That gives low write latency without global consensus. Then add a routing layer that maps the user to the home region, cached and with a fallback. Reserve synchronous cross-region consensus for the operations that genuinely need it, such as payments or inventory, and accept the extra round trip there.
+
+</details>
+
+**What earns the point:** data ownership before topology.
+
+### Q2. "What is the trade-off between active-passive and active-active?"
+
+<details>
+<summary>Model answer</summary>
+
+Active-passive is simpler: one writer, asynchronous or synchronous replication, and a failover procedure. It costs a standby region that is mostly idle and an RTO measured in minutes. Active-active accepts writes in more than one region, which removes the failover and reduces write latency, but creates conflicts that must be merged — LWW loses data, CRDTs constrain the data type, and consensus adds a round trip. The choice is whether the write latency or the conflict complexity is the bigger cost.
+
+</details>
+
+**What earns the point:** the conflict cost, not just "active-active is faster".
+
+### Q3. "How do you handle GDPR in a multi-region architecture?"
+
+<details>
+<summary>Model answer</summary>
+
+Classify the data first: PII is residency-bound, opaque identifiers and catalog data are not. Keep PII in the user's home jurisdiction, replicate only non-PII globally, and make the global directory map an opaque ID to a region. Failover is constrained to regions that may legally hold the data. Then test the failover with the rule enabled, because a generic "nearest healthy region" plan will move PII across a border on the first real test.
+
+</details>
+
+**What earns the point:** classification, directory separation, and constrained failover.
+
+### Q4. "A user in the EU posts, and a follower in the US should see it quickly. Walk me through it."
+
+<details>
+<summary>Model answer</summary>
+
+The post is written to the EU home region and committed there. It is replicated asynchronously to the US, typically with a lag of tens to hundreds of milliseconds. The US follower's feed reads from a local replica, so it sees the post after the lag, not after a cross-region round trip. If the follower must see their own comment immediately, that write goes to their home region and the read waits for that region's LSN. The design accepts a small, bounded staleness on other people's posts in exchange for local read latency.
+
+</details>
+
+**What earns the point:** write home, replicate async, read local, bound the lag.
+
+### Q5. "What breaks first at 10× traffic in a multi-region design?"
+
+<details>
+<summary>Model answer</summary>
+
+Replication lag. The cross-region link has fixed bandwidth and a fixed RTT, so as write volume grows the replica falls further behind, and every read-your-writes and staleness guarantee degrades. The fixes are to partition writes more finely so each region owns less, compress or batch the replication stream, and move read traffic to the home region for the data that must be fresh. Adding regions does not fix a saturated link.
+
+</details>
+
+**What earns the point:** the link as the first bottleneck.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is RPO?</summary>
+
+Recovery point objective: the maximum amount of data, measured in time, that may be lost.
+</details>
+
+<details>
+<summary>What is RTO?</summary>
+
+Recovery time objective: the maximum acceptable time to restore service.
+</details>
+
+<details>
+<summary>What does asynchronous replication imply for RPO?</summary>
+
+A non-zero RPO equal to the replication lag at the time of failure.
+</details>
+
+<details>
+<summary>What is active-passive?</summary>
+
+One region serves writes; the other is a standby that takes over on failure.
+</details>
+
+<details>
+<summary>What is active-active?</summary>
+
+More than one region accepts writes, which requires a conflict resolution rule.
+</details>
+
+<details>
+<summary>What does LWW cost in active-active?</summary>
+
+Silent data loss: the losing concurrent write is discarded.
+</details>
+
+<details>
+<summary>What is home-region routing?</summary>
+
+Each user or tenant has a region that owns their writes, giving read-your-writes without global consensus.
+</details>
+
+<details>
+<summary>What is the Spanner commit-wait cost?</summary>
+
+Roughly 14 ms, paid to get external consistency.
+</details>
+
+<details>
+<summary>What is a cell?</summary>
+
+A complete stack serving a subset of users, used to bound blast radius below a region.
+</details>
+
+<details>
+<summary>What may the global directory contain?</summary>
+
+Opaque identifiers and routing metadata, not PII.
+</details>
+
+<details>
+<summary>Why is a residency-aware failover test necessary?</summary>
+
+Because a generic failover will move PII to another jurisdiction and nobody notices until the audit.
+</details>
+
+<details>
+<summary>What is the first bottleneck at 10× traffic?</summary>
+
+Cross-region replication lag on the fixed link.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does asynchronous replication do to RPO?
+2. What does Spanner's commit-wait cost?
+3. What does home-region routing avoid?
+4. What must the global directory never contain?
+5. What is the first multi-region bottleneck at 10×?
+
+<details>
+<summary>Answers</summary>
+
+1. It makes RPO non-zero, equal to the lag. 2. About 14 ms. 3. A cross-region write round trip and global consensus. 4. PII. 5. Replication link lag.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why the EU failover plan is slower than the US one and why that is the correct choice.
+
+<details>
+<summary>Model answer</summary>
+
+The US can fail over to any nearby region because the data is allowed to live in any of them. The EU cannot: personal data has to stay within the EU, so the only legal targets are the EU regions. If both EU regions are down, the honest options are to wait, or to run in a degraded read-only mode, rather than move the data to the US and break the law. That makes the recovery slower, and we accept it because a compliance breach is more expensive than an outage — it is reportable, it can carry a large fine, and it cannot be undone once the data has been processed abroad. The plan is designed around that constraint rather than around the shortest recovery time.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the topologies
+- [ ] 2 — I can explain RPO and RTO
+- [ ] 3 — I can choose a topology for a data class
+- [ ] 4 — I can defend the residency constraint
+- [ ] 5 — I can handle the 10× bottleneck
 
 ---
 

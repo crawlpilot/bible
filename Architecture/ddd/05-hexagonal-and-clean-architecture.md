@@ -311,6 +311,185 @@ def test_submit_order_raises_event():
 
 ---
 
+## Checkpoint — The Dependency Rule Test
+
+<details>
+<summary>A driven port in `domain/ports/secondary.py` returns an `S3Object` imported from boto3 so the adapter can hand back a presigned URL. What broke, and what should the port return?</summary>
+
+The domain now compiles against an infrastructure SDK, so the Dependency Rule is broken at the place that is hardest to review: a type annotation. Domain tests need boto3 installed, and every future adapter must produce the same SDK type. Return a domain value object instead, such as `UploadTarget` with a URL and an expiry, built inside the adapter. The SDK stays behind the port and the domain package keeps zero infrastructure imports.
+
+</details>
+
+<details>
+<summary>The team estimates six weeks for a Postgres-to-DynamoDB migration because "the database is everywhere". What does the estimate look like in a hexagonal service, and which part can still be large?</summary>
+
+The replacement is one driven adapter: `PostgreSQLOrderRepository` becomes `DynamoDBOrderRepository`, while the domain model, application services, and driving adapters stay untouched. What can still be large is the port contract. If the domain relies on ad-hoc queries such as find-by-customer-and-status, DynamoDB forces an access-pattern decision, and that is a domain conversation rather than a rewrite. Leaky ports are cheaper to migrate than leaky domains, but they are not free.
+
+</details>
+
+<details>
+<summary>An application service holds 20 lines of if/else that select a payment provider by currency and amount. Where does that logic belong?</summary>
+
+It is a business rule, so it belongs in the domain, as a domain service or policy object, and the application service should call it. Best practice 3 keeps application services free of domain `if/else`; the only selection that belongs outside the domain is which adapter instance to construct, and that happens at the composition root. The trade-off is one more indirection for a rule that moves with commercial terms, which is the kind of rule most likely to change. Provider SDK calls and credentials stay in the adapter.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How do you keep a domain model testable when the real dependencies are a database and a payment provider?"
+
+<details>
+<summary>Model answer</summary>
+
+Define ports in the domain as abstract classes, then inject in-memory fakes for the repository, gateway, and publisher in tests. The domain test asserts on the event the aggregate emits, not on SQL, so it runs in milliseconds with no Docker and no test database. The real adapters are covered separately by integration tests, which is where the mocking should live.
+
+</details>
+
+**What earns the point:** fakes at the port boundary, and a separate integration-test layer for adapters.
+
+### Q2. "We are moving this service from ECS to Lambda next quarter. How much of it changes?"
+
+<details>
+<summary>Model answer</summary>
+
+Only the driving adapter. The Lambda handler translates the event into a command and calls the same use case the FastAPI router calls, so the domain and the application services are unchanged. The real work sits in the entry-point shape: payload parsing, cold start, and the timeout budget. The compute surface is a plug-in choice, which is the property the architecture was bought for.
+
+</details>
+
+**What earns the point:** naming the adapter as the only change, and the operational work that remains.
+
+### Q3. "Why not put the repository interface in the infrastructure package so other teams can reuse it?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the domain is the consumer, so the interface belongs to the domain. Moving it outward forces the domain to import infrastructure in order to type-hint its own dependency, which inverts the arrow the whole structure exists to protect. Reuse is a weak argument here: adapters depend on ports, never the reverse.
+
+</details>
+
+**What earns the point:** the direction of the dependency, not the directory layout.
+
+### Q4. "A reviewer says four layers and ports are over-engineering for a three-endpoint service. When is the reviewer right?"
+
+<details>
+<summary>Model answer</summary>
+
+The reviewer is right when the domain has no invariants worth protecting and no infrastructure that will change. The comparison table applies: simple CRUD and short-lived scripts get fewer abstractions and lower complexity from a traditional N-tier layout. Hexagonal structure pays when rules must be enforced, when a store will be swapped, or when the same logic must run on several compute surfaces. If none of those hold, the ports are pure cost.
+
+</details>
+
+**What earns the point:** a condition for when the abstraction pays, not a defence of it by default.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is the Dependency Rule?</summary>
+
+Source code dependencies point inward only. No inner layer knows anything about an outer layer.
+</details>
+
+<details>
+<summary>What is the difference between a driving port and a driven port?</summary>
+
+A driving port is an interface the domain exposes for external actors to call. A driven port is an interface the domain requires infrastructure to implement.
+</details>
+
+<details>
+<summary>Name three driving adapters from the reference structure.</summary>
+
+The FastAPI router, the Lambda handler, and the SQS consumer. Each translates a protocol into a domain command.
+</details>
+
+<details>
+<summary>Why is the shape a hexagon rather than a stack?</summary>
+
+To signal multiple equivalent entry points and exit points. There is no single front-back axis.
+</details>
+
+<details>
+<summary>What happens at the composition root?</summary>
+
+Adapters are wired to ports at startup, for example in `config/container.py`. The domain never instantiates its own dependencies.
+</details>
+
+<details>
+<summary>What runs the domain tests, and what do they cost?</summary>
+
+In-memory fakes for the repository, gateway, and publisher. They run in milliseconds with no moto, no Docker, and no test database.
+</details>
+
+<details>
+<summary>Who proposed Hexagonal, Onion, and Clean Architecture, and when?</summary>
+
+Cockburn in 2005, Palermo in 2008, and Martin in 2017. All three encode the same insight.
+</details>
+
+<details>
+<summary>What actually differs between Clean and Onion?</summary>
+
+Vocabulary and ring count, not direction. Onion aligns more closely with DDD layer naming, so use it with a DDD-fluent audience.
+</details>
+
+<details>
+<summary>What is the quickest leak test for a domain package?</summary>
+
+Search for `import boto3` or `from sqlalchemy` under `domain/`. Either one is a violation.
+</details>
+
+<details>
+<summary>How much of the service changes when Postgres becomes DynamoDB?</summary>
+
+One adapter: the repository implementation. The domain, the use cases, and the driving adapters are untouched.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. Which direction do source dependencies point?
+2. Which layer is the most stable?
+3. Which four compute surfaces run the same use case in the deployment example?
+4. What replaces `PostgreSQLOrderRepository` after the swap?
+5. What runs the domain tests, and how fast are they?
+
+<details>
+<summary>Answers</summary>
+
+1. Inward, toward the domain; inner layers know nothing about outer layers. 2. The domain model, which is why infrastructure is treated as a plugin. 3. The Lambda handler, the ECS FastAPI router, the SQS consumer, and Step Functions. 4. Nothing except that adapter changes, because the port contract holds. 5. In-memory fakes for repository, gateway, and publisher, running in milliseconds without Docker or a test database.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a staff engineer reviewing a pull request why `session.commit()` inside an application service is a design defect rather than a style preference.
+
+<details>
+<summary>Model answer</summary>
+
+The service now knows SQLAlchemy, so the Dependency Rule is broken and the use case cannot run without a database session. That removes the property the structure was bought for: application tests that run in milliseconds against fakes. A transaction boundary is an infrastructure policy, so the commit belongs in the adapter or behind a port the domain owns.
+
+The fix costs one indirection and buys back the test suite. Without it, every new use case reintroduces the same import and the leak spreads one service at a time.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the layers and can state the Dependency Rule
+- [ ] 2 — I can tell a driving port from a driven port in code I have written
+- [ ] 3 — I can lay out domain, adapters, and composition root for a new service
+- [ ] 4 — I can defend the boundary when an SDK type tries to enter the domain
+- [ ] 5 — I can argue when the structure is not worth its cost
+
+---
+
 ## FAANG Interview Points
 
 **"How do you structure a service so the domain logic is testable?"**: Hexagonal Architecture. The domain and application services are pure Python — no framework imports, no database imports. They depend only on port interfaces (abstract classes). In tests, I inject in-memory fakes for the repositories and gateways. Domain tests run in milliseconds with no infrastructure. Integration tests then cover the real adapters. The Dependency Rule ensures the domain can never accidentally call a real database.

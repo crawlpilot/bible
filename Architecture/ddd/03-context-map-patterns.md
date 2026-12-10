@@ -305,3 +305,182 @@ No valuable integration possible?
 **"How do you expose your service's data to many other teams without creating tight coupling?"**: Open Host Service with a Published Language. Define a versioned, documented API (OpenAPI for REST, AsyncAPI for events, Avro/Protobuf schema registry for Kafka). Version the API (`/v1/`, `/v2/`). Any consumer can integrate independently. When you need to make a breaking change, publish v2 alongside v1, give consumers a deprecation window (typically 3–6 months), then retire v1.
 
 **"What does a Context Map tell you that a service dependency diagram doesn't?"**: A dependency diagram shows what calls what. A Context Map shows the *team relationship* (who has power to change the contract), the *model translation approach* (ACL, conformist, no translation), and the *integration pattern* (event-based, API, shared kernel). It tells you the change blast radius: if the upstream changes, who is affected and how severely?
+
+---
+
+## Checkpoint — The Context Map Test
+
+<details>
+<summary>The upstream is a legacy ERP that will not change, and your invoicing model is the Core Domain. Conformist or Anti-Corruption Layer?</summary>
+
+Anti-Corruption Layer, because the invoicing model is the differentiator and conformance would import the ERP's vocabulary into the thing you compete on. Conformist is defensible when the upstream is powerful and translation cost exceeds pollution cost, which is an argument about a downstream that is not Core. The ACL belongs to the downstream context, not to a shared service between the two.
+
+</details>
+
+<details>
+<summary>Two teams propose a shared kernel containing `Money`, `CustomerId`, and a shared `BaseRepository`. Approve or reject?</summary>
+
+Approve `Money` and `CustomerId` if they stay pure domain types with no infrastructure dependencies, versioned and jointly approved. Reject `BaseRepository`: sharing application services, repositories, or infrastructure code as a shared kernel is the documented anti-pattern, and it turns the kernel into a mini-platform every team must coordinate with. Keep the kernel small and stable, because each addition converts an independent change into a negotiation.
+
+</details>
+
+<details>
+<summary>Payments publishes an API with twelve consumers and needs to rename `amount` to `amountDue`. What do you do?</summary>
+
+Do not rename: the Published Language rule is to add optional fields and never rename or remove, because a rename is a breaking change for every consumer. Add `amountDue` beside the old field, migrate consumers, then retire `amount` through the 3–6 month deprecation window that Open Host Service versioning assumes. If the change cannot be made additive, publish `/v2/` beside `/v1/` and let consumers move on their own schedule.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How do you integrate a new service with a legacy monolith without polluting the new service's model?"
+
+<details>
+<summary>Model answer</summary>
+
+With an Anti-Corruption Layer owned by the new service: an adapter that converts the legacy vocabulary and structures into the new domain model, so the domain code never imports a legacy type. When the legacy system changes, only the adapter changes, which bounds the blast radius to one component. I place the ACL in the downstream context rather than as a standalone service, because it is that context's infrastructure.
+
+</details>
+
+**What earns the point:** ownership of the translation layer, and the blast radius it bounds.
+
+### Q2. "Twelve teams consume your data. How do you expose it without becoming everyone's integration team?"
+
+<details>
+<summary>Model answer</summary>
+
+Publish an Open Host Service with a Published Language: a versioned API and a versioned event schema that any consumer can adopt without a conversation. REST goes out as OpenAPI, events go out as Avro or Protobuf in a schema registry, and CloudEvents carries the envelope. A breaking change becomes a `/v2/` beside `/v1/` with a 3–6 month deprecation window, not a round of twelve meetings.
+
+</details>
+
+**What earns the point:** self-service versioning instead of per-consumer tailoring.
+
+### Q3. "What does a Context Map tell you that a service dependency diagram does not?"
+
+<details>
+<summary>Model answer</summary>
+
+Who has the power to change the contract, and how much translation the downstream is absorbing. A dependency diagram shows that A calls B; the map shows whether B is a Customer-Supplier upstream, a Conformist authority, or a legacy system hidden behind an ACL. That is what turns the diagram into a blast-radius estimate: the same edge costs the downstream nothing or everything depending on which pattern it carries.
+
+</details>
+
+**What earns the point:** power and translation cost, not call direction.
+
+### Q4. "When is Separate Ways the right answer, and what do you have to accept?"
+
+<details>
+<summary>Model answer</summary>
+
+When integration cost exceeds the benefit: the contexts serve different purposes and no shared data need justifies a contract. I accept duplicated data and the reconciliation that follows, with each context maintaining its own copy from a shared upstream such as the Product Catalogue. It is the right default over a too-thin integration, because a shared queue with one field is still a coupling point that requires coordination.
+
+</details>
+
+**What earns the point:** naming the accepted cost instead of pretending there is none.
+
+---
+
+## Flashcards
+
+<details>
+<summary>Anti-Corruption Layer</summary>
+
+A translation layer in the downstream context that converts the upstream's model into the downstream's own vocabulary. The domain never imports the foreign model.
+</details>
+
+<details>
+<summary>Open Host Service</summary>
+
+A stable, versioned service protocol that the upstream publishes for many consumers. Consumers integrate without coordinating a release with the upstream.
+</details>
+
+<details>
+<summary>Published Language</summary>
+
+The documented schema and vocabulary used for exchange, such as CloudEvents, Avro, Protobuf, OpenAPI, or AsyncAPI. It usually travels with an Open Host Service.
+</details>
+
+<details>
+<summary>Conformist</summary>
+
+The downstream accepts the upstream's model with no translation. It is the cheaper choice when the upstream is powerful and the downstream is not Core.
+</details>
+
+<details>
+<summary>Shared Kernel</summary>
+
+A small, jointly owned subset of the domain model that neither team may change unilaterally. It must contain only pure domain types.
+</details>
+
+<details>
+<summary>Partnership</summary>
+
+Two contexts co-evolve with mutual commitment and coordinated releases. It works only with equal power and high communication bandwidth.
+</details>
+
+<details>
+<summary>Customer-Supplier</summary>
+
+An upstream supplier defines the contract and a downstream customer adapts to it. Consumer-driven contract tests formalise the downstream's needs.
+</details>
+
+<details>
+<summary>Separate Ways</summary>
+
+No integration at all, with each context holding its own copy of the data. Integration cost is judged higher than the duplication cost.
+</details>
+
+<details>
+<summary>Big Ball of Mud</summary>
+
+No explicit context boundaries: shared databases, one overloaded `Order` model, and coordinated deployments. The escape route is a strangler fig plus an ACL.
+</details>
+
+<details>
+<summary>Default integration recommendation</summary>
+
+ACL for external and legacy systems, Customer-Supplier with consumer-driven contracts between internal services, and OHS plus Published Language when many consumers depend on you.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What are the two patterns that let many consumers integrate without coordination?
+2. When is Conformist cheaper than an ACL?
+3. What belongs in a shared kernel, and what does not?
+4. Which rule makes a schema change safe for consumers?
+5. Which pattern means no integration at all?
+
+<details>
+<summary>Answers</summary>
+
+Open Host Service plus Published Language. Conformist is cheaper when the upstream is large or powerful and will not change, and the downstream is not Core, so model pollution costs less than translation. A shared kernel holds pure domain types such as `Money` or `CustomerId`, never application services, repositories, or infrastructure code. Add optional fields, never rename or remove them, and bump the major version with a 3–6 month deprecation window for anything breaking. Separate Ways.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Map three integrations for a new Sales context: a legacy CRM, an internal Reporting consumer, and twelve partner teams consuming your API. Name the pattern and the cost for each.
+
+<details>
+<summary>Model answer</summary>
+
+The legacy CRM gets an Anti-Corruption Layer owned by Sales, translating `AccountId` and `ContractRef` into `CustomerId` and `DealId`, at the cost of a component that must be maintained whenever the CRM changes. Reporting is the downstream customer of a Customer-Supplier relationship, so Sales publishes events and Reporting adapts, with consumer-driven contracts proving the event still satisfies Reporting's needs. The twelve partners get an Open Host Service with a Published Language: a versioned API and event schema that any partner can adopt alone, at the cost of carrying old versions through a deprecation window.
+
+The rejected alternative is one tailored integration per consumer, and the reason to reject it is that every consumer becomes a coordination dependency on the Sales team.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the nine patterns and their direction
+- [ ] 2 — I can pick a pattern from the integration constraints
+- [ ] 3 — I can place an ACL in the right context and say who owns it
+- [ ] 4 — I can defend a versioning and deprecation decision to a consumer
+- [ ] 5 — I can estimate blast radius from the map, not from the call graph

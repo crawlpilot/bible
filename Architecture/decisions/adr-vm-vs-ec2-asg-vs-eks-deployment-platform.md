@@ -302,6 +302,69 @@ Migration complexity is EKS's lowest score — acknowledged and addressed via th
 
 ---
 
+## Decision Review
+
+<details>
+<summary>Why migrate in phases rather than move everything to EKS at once?</summary>
+
+Because not every service containerises cleanly, and a forced migration would either stall the programme or produce a container that behaves like a pet VM. The phased plan moves the services that fit, runs the rest on immutable ASGs, and keeps the platform team's attention on one migration at a time. The cost is running two platform models in parallel for the duration.
+
+</details>
+
+<details>
+<summary>What is the strongest argument against EKS?</summary>
+
+The operational surface. A managed control plane is not a managed platform: the team still owns ingress, autoscaling, policy, networking, and the upgrade cadence of the cluster and its add-ons. If the team is small and the workload is stable, the container orchestration may cost more than it saves, and immutable ASGs are the better end state.
+
+</details>
+
+<details>
+<summary>Why does patching time matter as much as patch rollout time?</summary>
+
+Because the exposure window is from the CVE disclosure to the patched image running in production. Rolling 1,400 nodes in hours is useful only if the patched base image exists. The observed 47-day time-to-patch on VMs is the real risk, and the 1–2 day target on EKS depends on the team's ability to rebuild and redeploy, not only on the platform's rolling upgrade.
+
+</details>
+
+## Flashcards
+
+<details>
+<summary>What is the target platform?</summary>
+
+Amazon EKS, with a phased migration over 18 months.
+</details>
+
+<details>
+<summary>What is the intermediate platform?</summary>
+
+Immutable EC2 Auto Scaling groups with SSM-based access.
+</details>
+
+<details>
+<summary>How many nodes are in scope?</summary>
+
+About 1,400.
+</details>
+
+<details>
+<summary>What was the observed VM patch rollout time?</summary>
+
+11 days.
+</details>
+
+<details>
+<summary>What is the target time-to-patch on EKS?</summary>
+
+1–2 days from CVE to production.
+</details>
+
+<details>
+<summary>What is the main trade of EKS?</summary>
+
+Less node management, more platform surface the team still owns.
+</details>
+
+---
+
 ## FAANG Interview Callout
 
 > "This is a classic build-vs-operate trade-off at the infrastructure layer. The VM model optimises for familiarity but imposes O(N) operational overhead as N services grow — every new service is a new set of patching, scaling, and monitoring concerns. EKS shifts the model to O(1): the platform team solves each operational concern once (patching, log shipping, ingress, secret sync) and every service inherits the solution by running on the platform. The key insight is that developer time spent on machine-level concerns is hidden cost — it doesn't show up on the infrastructure bill but it shows up in velocity and retention. The risk of EKS is the learning curve and the stateful workload gap — which is why a phased migration with a pilot cohort is critical. You don't migrate everything on day one; you prove the pattern with 10 services, build the golden path, then scale the migration."

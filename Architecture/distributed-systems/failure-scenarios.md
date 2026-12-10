@@ -478,6 +478,170 @@ Use this in an interview or a design review:
 
 ---
 
+## Checkpoint — The Failure Test
+
+<details>
+<summary>Why is a duplicate charge worse than a failed charge?</summary>
+
+Because a failed charge is visible and recoverable: the user retries, or the system retries safely. A duplicate charge is invisible until reconciliation, damages trust, and costs a refund plus support. The asymmetry is why payment paths pay for idempotency and reconciliation even when the failure is rare.
+
+</details>
+
+<details>
+<summary>What makes the expired-lock scenario possible?</summary>
+
+A holder that pauses past its lease and resumes believing it still owns the resource. The lock service is working correctly; the failure is that the resource cannot tell a stale holder from the current one. Fencing tokens are the fix.
+
+</details>
+
+<details>
+<summary>What is the first move in a retry storm?</summary>
+
+Stop the retries. Then shed load and reduce concurrency, because the retries are now the load that prevents recovery. Only after the system is stable do you investigate the original trigger.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Which of the five scenarios is the most expensive, and why?"
+
+<details>
+<summary>Model answer</summary>
+
+The duplicate charge, because it is a correctness failure with a financial and trust cost, and it is invisible until reconciliation. The oversell is also expensive but often reversible with a refund. The poison message and the retry storm are availability failures that recover when the load stops. The duplicate charge requires idempotency and a reconciliation process, and the user remembers it.
+
+</details>
+
+**What earns the point:** the invisibility and the trust cost.
+
+### Q2. "How do you detect a duplicate charge?"
+
+<details>
+<summary>Model answer</summary>
+
+At the payment boundary: an idempotency key per intent, a unique constraint on the provider's charge ID, and a reconciliation job that compares the ledger to the provider's settlement report. The job is the backstop, because the idempotency layer can still miss a case where the client generated a new key.
+
+</details>
+
+**What earns the point:** the key, the constraint, and reconciliation.
+
+### Q3. "What is the systemic fix for a poison message?"
+
+<details>
+<summary>Model answer</summary>
+
+A dead-letter queue with a bounded retry count, a poison-message detector, and an owner who can inspect and replay. The consumer must not retry forever, because a single malformed message becomes a partition stall and a lag incident. The fix is not "handle the bad message"; it is "make the bad message leave the hot path and become visible".
+
+</details>
+
+**What earns the point:** the DLQ, the bound, and the owner.
+
+### Q4. "How does a retry storm start?"
+
+<details>
+<summary>Model answer</summary>
+
+A dependency slows down, so requests time out, so clients retry, so the dependency receives more load and slows further. The amplification comes from retries at multiple layers and from synchronized retry timers. The fix is a retry budget, jitter, circuit breaking, and load shedding — and removing retries from the layers that do not own them.
+
+</details>
+
+**What earns the point:** the feedback loop and the amplification.
+
+### Q5. "What is common across all five scenarios?"
+
+<details>
+<summary>Model answer</summary>
+
+Each one is a correctness or availability failure caused by a missing boundary: a missing idempotency key, a missing fencing token, a missing quorum rule, a missing dead-letter path, a missing retry budget. The failure is not the bug; it is the absence of the mechanism that would have contained it. That is why the fix is systemic, not a patch.
+
+</details>
+
+**What earns the point:** the missing containment mechanism.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What causes a duplicate charge on failover?</summary>
+
+A write acknowledged by a primary that fails before replicating, followed by a client retry without an idempotency key.
+</details>
+
+<details>
+<summary>How do you prevent a duplicate charge?</summary>
+
+An idempotency key per payment intent, a unique constraint on the charge ID, and reconciliation against the provider.
+</details>
+
+<details>
+<summary>What causes a multi-region oversell?</summary>
+
+Two regions accept reservations against the same stock without a global invariant or a reservation protocol.
+</details>
+
+<details>
+<summary>What is a poison message?</summary>
+
+A message the consumer cannot process, which blocks the partition if retried forever.
+</details>
+
+<details>
+<summary>What is the fix for a poison message?</summary>
+
+A dead-letter queue with bounded retries, a detector, and an owner who can replay.
+</details>
+
+<details>
+<summary>What is a retry storm?</summary>
+
+A feedback loop where timeouts cause retries, retries add load, and the added load causes more timeouts.
+</details>
+
+<details>
+<summary>What stops a retry storm?</summary>
+
+A retry budget, jitter, circuit breaking, and load shedding — plus removing duplicate retry layers.
+</details>
+
+<details>
+<summary>What makes an expired lock dangerous?</summary>
+
+The old holder resumes after the lease expires and writes alongside the new holder.
+</details>
+
+<details>
+<summary>What is the systemic fix for an expired lock?</summary>
+
+A fencing token checked at the storage layer.
+</details>
+
+<details>
+<summary>What do all five scenarios have in common?</summary>
+
+A missing containment mechanism: idempotency, fencing, quorum, dead-letter, or a retry budget.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What prevents a duplicate charge?
+2. What prevents a multi-region oversell?
+3. What contains a poison message?
+4. What stops a retry storm?
+
+<details>
+<summary>Answers</summary>
+
+1. An idempotency key, a unique constraint, and reconciliation. 2. A global invariant or a reservation protocol. 3. A dead-letter queue with bounded retries. 4. A retry budget, jitter, circuit breaking, and load shedding.
+
+</details>
+
+---
+
 ## Related
 
 - [Consistency models](consistency-models.md)

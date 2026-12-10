@@ -1229,3 +1229,182 @@ Keeping Envoy versions consistent across 100+ pods requires a coordinated rollou
 **Q: What happens if the Config Manager (control plane) goes down?**
 
 > "Envoy is deliberately designed so that the data plane survives control plane failures. Each Envoy instance caches the last configuration it received. If the Config Manager is unreachable, Envoy continues serving traffic with that cached config — no new endpoint changes, no new routing rules, but existing traffic continues. This is Envoy's most important resilience property. The consequence: you can't push new config until the control plane recovers — so a Consul service registration change (new instance deployed) won't reach Envoy until Config Manager is back. For short outages (minutes), the stale endpoint list is usually acceptable. For long outages, the load balancer's outlier detection will still eject unhealthy endpoints proactively based on response codes."
+
+---
+
+## Checkpoint — The Sidecar Test
+
+<details>
+<summary>Why does the data plane survive a control-plane outage?</summary>
+
+Because Envoy caches the last configuration it received and continues to serve traffic from that cache. The control plane distributes changes; it is not on the request path. The cost is that new endpoints, routes, and policies do not propagate until it recovers, so the system runs on a stale but valid configuration.
+
+</details>
+
+<details>
+<summary>Why is the sidecar a shared failure domain?</summary>
+
+Because every pod has one. A bad Envoy config, a broken filter, or a sidecar upgrade that fails affects every service at once. The sidecar is infrastructure, so its rollout needs canaries, version skew management, and a kill switch — the same discipline as the services it proxies.
+
+</details>
+
+<details>
+<summary>What does the sidecar cost per pod?</summary>
+
+Memory, CPU, and a network hop. A typical Envoy sidecar uses tens of megabytes of memory and a small CPU share, and adds a fraction of a millisecond per hop. At thousands of pods, that is a real capacity line; at hundreds, it is usually cheaper than instrumenting each service.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "What does a sidecar give you that a library does not?"
+
+<details>
+<summary>Model answer</summary>
+
+Uniformity and independence from the application runtime. A library must be added, configured, and upgraded in every service and every language; a sidecar is injected once and applies the same mTLS, retries, tracing, and discovery to all of them. The cost is a per-pod process, a control plane, and a shared failure domain. The trade is worth it when the fleet is polyglot and large.
+
+</details>
+
+**What earns the point:** uniformity and the operational cost.
+
+### Q2. "How does mTLS work with a sidecar?"
+
+<details>
+<summary>Model answer</summary>
+
+The sidecar holds the workload's certificate and private key, terminates inbound TLS, and originates outbound TLS to the peer's sidecar. The application speaks plaintext to localhost. Identity comes from the platform — SPIFFE or a service account — and the certificates rotate without the application knowing. The policy is enforced at the sidecar, not in the code.
+
+</details>
+
+**What earns the point:** the identity source and the rotation.
+
+### Q3. "What happens during a sidecar upgrade?"
+
+<details>
+<summary>Model answer</summary>
+
+It is a rolling restart of every pod, so it is a fleet-wide change. I would canary it to one namespace or one percent of pods, watch error and latency, and keep the previous version available for rollback. Version skew between sidecars must be compatible, because a new sidecar may talk to an old one during the rollout.
+
+</details>
+
+**What earns the point:** canary and version skew.
+
+### Q4. "When would you not use a sidecar?"
+
+<details>
+<summary>Model answer</summary>
+
+For a small fleet with one language, where a library is simpler and the per-pod cost is not justified. For latency-critical paths where an extra hop is measurable. For batch jobs that do not need mTLS or tracing. And for teams without the operational maturity to run a control plane — a broken mesh is worse than no mesh.
+
+</details>
+
+**What earns the point:** the conditions, not just "it depends".
+
+### Q5. "How do you debug a request that fails only through the sidecar?"
+
+<details>
+<summary>Model answer</summary>
+
+Compare the application's direct call with the proxied call. Check the sidecar's config dump for the route and cluster, the mTLS certificate and SAN, the timeout and retry policy, and the access log. Common causes are a stale endpoint, a certificate mismatch, a timeout shorter than the application's, and a retry that duplicates a non-idempotent request.
+
+</details>
+
+**What earns the point:** the config dump and the specific causes.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is a sidecar?</summary>
+
+A process deployed alongside each service instance that handles cross-cutting concerns such as mTLS, retries, discovery, and telemetry.
+</details>
+
+<details>
+<summary>What are the three sidecars in this document?</summary>
+
+Envoy for traffic, OpenTelemetry Collector for telemetry, and Consul for discovery and identity.
+</details>
+
+<details>
+<summary>What is xDS?</summary>
+
+The Envoy control-plane API for dynamically configuring listeners, routes, clusters, and endpoints.
+</details>
+
+<details>
+<summary>Why does Envoy cache configuration?</summary>
+
+So the data plane keeps serving if the control plane is unavailable.
+</details>
+
+<details>
+<summary>What is the cost of a sidecar?</summary>
+
+Per-pod memory and CPU, an extra network hop, and a shared failure domain.
+</details>
+
+<details>
+<summary>What is the benefit over a library?</summary>
+
+Uniform behaviour across languages and services without application changes.
+</details>
+
+<details>
+<summary>How does service discovery reach Envoy?</summary>
+
+A control plane watches the registry and pushes endpoint updates via EDS/xDS.
+</details>
+
+<details>
+<summary>What is tail-based sampling?</summary>
+
+Keeping traces based on their outcome, such as all errors and a sample of successes, after the trace completes.
+</details>
+
+<details>
+<summary>What is the main risk of a sidecar upgrade?</summary>
+
+A fleet-wide rollout with version skew; mitigate with canary and rollback.
+</details>
+
+<details>
+<summary>When is a library better than a sidecar?</summary>
+
+A small, single-language fleet with no need for uniform mTLS and telemetry.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does Envoy do in the sidecar?
+2. What does Consul provide?
+3. Why does the data plane survive the control plane?
+4. What are the two main costs of a sidecar?
+
+<details>
+<summary>Answers</summary>
+
+1. Traffic proxying, mTLS, retries, routing, and telemetry. 2. Service discovery, health checking, and identity. 3. It caches the last configuration. 4. A per-pod process and a shared failure domain.
+
+</details>
+
+---
+
+## Related
+
+- [Service decomposition](service-decomposition.md) — why the services exist
+- [API gateway and discovery](api-gateway-and-discovery.md) — north-south vs east-west
+- [Contract testing](contract-testing.md) — the interface the sidecar carries
+- [Service consolidation](service-consolidation.md) — when fewer hops is better
+- [Quorum mechanics](../distributed-systems/quorum-mechanics.md) — what discovery cannot promise
+- [Architecture review playbook](../architecture-review-playbook.md) — the review of the shared failure domain
+
+---
+
+*Calibrated to: Principal Engineer platform interviews — uniform policy without application changes, and the shared failure domain that comes with it.*

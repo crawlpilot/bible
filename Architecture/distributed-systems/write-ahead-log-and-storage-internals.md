@@ -402,6 +402,204 @@ The leader appends to its log, replicates to followers, and commits once a major
 
 ---
 
+## Checkpoint — The WAL Test
+
+<details>
+<summary>Why must the log be written before the data page?</summary>
+
+Because a data page is typically 8 KB and a crash mid-write leaves it torn — neither the old nor the new version. A log record is small and can be checksummed, so it is either fully present or detectable as incomplete. Writing the log first means recovery can redo a committed change even if the page never made it to disk. The reverse order would leave a modified page with no record of what it should contain.
+
+</details>
+
+<details>
+<summary>What exactly is lost with `synchronous_commit = off`?</summary>
+
+The last window of commits that reached the WAL buffer but not the disk, typically around 200 ms. The transactions were reported as committed to clients, so from the client's perspective they are lost. It is not corruption: recovery replays only what was flushed, and the database is consistent — it is missing recent history. That is why the setting is acceptable for logs and metrics and not for payments.
+
+</details>
+
+<details>
+<summary>Why is the same structure a WAL, a Raft log, and a Kafka topic?</summary>
+
+All three are immutable, totally ordered, append-only sequences with a monotonic position. A database replays it to rebuild pages; Raft replicates it to keep state machines identical; Kafka stores it for consumers to read at their own offset. The differences are the record format and who reads it, which is why CDC can treat a database's log as an event stream.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does a database survive a power outage without losing committed data?"
+
+<details>
+<summary>Model answer</summary>
+
+The commit writes a log record and fsyncs it before acknowledging. The data page can be written later, because the log is the durable record of intent. On restart, the database reads the last checkpoint, replays the log forward, redoes committed transactions, and discards incomplete ones. With `synchronous_commit=on`, an acknowledged commit is on disk; with it off, the last ~200 ms can be lost.
+
+</details>
+
+**What earns the point:** log-before-page and checkpoint plus replay.
+
+### Q2. "Walk me through a PostgreSQL write."
+
+<details>
+<summary>Model answer</summary>
+
+The update generates a WAL record, copies it to the WAL buffer under a short lock, and on commit fsyncs the buffer to disk. The dirty data page stays in shared buffers and is written later by the background writer or a checkpoint. The WAL sender streams the same records to replicas, which replay them. The commit latency is dominated by the fsync — 0.1–1 ms on an SSD, 5–20 ms on a spinning disk.
+
+</details>
+
+**What earns the point:** the buffer, the fsync, and the delayed page write.
+
+### Q3. "Why is Kafka called a distributed commit log?"
+
+<details>
+<summary>Model answer</summary>
+
+Because a partition is an append-only, totally ordered sequence of records with a monotonic offset, replicated across brokers. Consumers track their position rather than the broker tracking delivery, which allows replay and multiple independent readers. That is the same abstraction as a WAL, with replication and retention added, and it is why Kafka can serve as the boundary between systems.
+
+</details>
+
+**What earns the point:** the offset and consumer-controlled position.
+
+### Q4. "When would you use logical rather than physical replication?"
+
+<details>
+<summary>Model answer</summary>
+
+Logical replication sends row-level changes, so the replica can differ in schema, run a different major version, and replicate selected tables. That makes it the right tool for zero-downtime upgrades, data integration, and CDC. Physical replication ships raw WAL bytes, requires an identical cluster, and is the right tool for a hot standby and exact failover.
+
+</details>
+
+**What earns the point:** schema independence and the use cases.
+
+### Q5. "Why is an LSM tree better for writes and worse for reads?"
+
+<details>
+<summary>Model answer</summary>
+
+Writes go to an in-memory MemTable plus a sequential WAL append, so there is no random page update. When the MemTable fills, it is flushed as an immutable SSTable. Reads must check the MemTable and possibly several SSTables, so they trade write simplicity for read amplification, which compaction and bloom filters mitigate. A B-tree updates pages in place, which is better for reads and worse for write amplification.
+
+</details>
+
+**What earns the point:** sequential writes versus read amplification.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is an LSN?</summary>
+
+A monotonically increasing 64-bit log position used for recovery and replication.
+</details>
+
+<details>
+<summary>Why is a WAL needed at all?</summary>
+
+Because data pages are large and writes are not atomic; a small checksummed log record can be replayed reliably.
+</details>
+
+<details>
+<summary>What does a checkpoint record?</summary>
+
+The LSN up to which dirty pages have been written, so recovery can start there instead of at the beginning.
+</details>
+
+<details>
+<summary>What does `synchronous_commit = off` risk?</summary>
+
+Losing the last ~200 ms of committed transactions on a crash, without corruption.
+</details>
+
+<details>
+<summary>What does `wal_level = logical` enable?</summary>
+
+Logical decoding, CDC, and logical replication.
+</details>
+
+<details>
+<summary>What is the difference between write, flush, and replay LSN?</summary>
+
+Written to memory, flushed to disk, and applied to data pages on the replica.
+</details>
+
+<details>
+<summary>What does physical replication require?</summary>
+
+An identical cluster and schema, because it ships raw page-level WAL bytes.
+</details>
+
+<details>
+<summary>What does logical replication allow?</summary>
+
+Row-level changes, different schema or version, and selective tables.
+</details>
+
+<details>
+<summary>What are the three parts of an LSM tree?</summary>
+
+WAL, MemTable, and SSTable.
+</details>
+
+<details>
+<summary>What does compaction trade?</summary>
+
+It reduces read amplification at the cost of background write amplification.
+</details>
+
+<details>
+<summary>What is the fsync cost on an SSD versus an HDD?</summary>
+
+About 0.1–1 ms on SSD and 5–20 ms on HDD.
+</details>
+
+<details>
+<summary>What is the WAL segment size in PostgreSQL by default?</summary>
+
+16 MB.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does a commit fsync before acknowledging?
+2. What is lost with async commit?
+3. What are the three LSNs a replica reports?
+4. What are the three parts of an LSM tree?
+5. What is the SSD fsync cost?
+
+<details>
+<summary>Answers</summary>
+
+1. The WAL record. 2. About 200 ms of committed transactions. 3. Write, flush, and replay. 4. WAL, MemTable, SSTable. 5. 0.1–1 ms.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why the database can promise "your order is saved" before it has actually updated the order table.
+
+<details>
+<summary>Model answer</summary>
+
+The database writes a small note to a log that says "this order changed", and forces that note onto disk before it tells you the order is saved. The big table that holds the order is updated later, in the background. If the power fails in between, the database reads the log on restart and finishes the work, so the order is still there. The note is much smaller and faster to force to disk than the whole table, which is why the confirmation is quick. The only caveat is a setting that trades that guarantee for speed: with it off, the last fraction of a second of confirmations can be lost in a crash, so we keep it on for orders and off for logs.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the WAL components
+- [ ] 2 — I can trace a write and a recovery
+- [ ] 3 — I can choose durability settings
+- [ ] 4 — I can defend the log-before-page ordering
+- [ ] 5 — I can connect WAL, Raft, and Kafka
+
+---
+
 ## FAANG Interview Application
 
 **Likely questions:**

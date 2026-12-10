@@ -249,6 +249,204 @@ In a FAANG interview, if asked "how do you order global events without TrueTime?
 
 ---
 
+## Checkpoint — The Clock Test
+
+<details>
+<summary>Why does a larger timestamp not prove causality?</summary>
+
+Because two events on different machines can be ordered by their wall clocks without either influencing the other. Lamport's contribution was to make the implication one-directional and safe: if A happened before B, then `clock(A) < clock(B)`. The converse does not hold, so a larger Lamport value means "not necessarily earlier" only in the sense that it cannot be earlier — it may be concurrent. Only a vector clock distinguishes concurrent from causally ordered.
+
+</details>
+
+<details>
+<summary>Why is a vector clock impractical at 1,000 nodes?</summary>
+
+Its size grows linearly with the number of participants: 1,000 counters per value, per row, per message. That is both storage and comparison cost, and it grows with every node join. Dotted version vectors and HLC compress this by tracking only the relevant causal context rather than the full membership.
+
+</details>
+
+<details>
+<summary>What does TrueTime buy that an HLC does not?</summary>
+
+A bounded **uncertainty interval** rather than a single timestamp. The interval lets Spanner wait out the uncertainty with commit-wait, which gives external consistency: a transaction that starts after another commits in real time gets a later timestamp. An HLC approximates physical time and preserves causality, but its timestamps can be inverted across a clock-skew window unless the application adds a wait.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Two users update the same record in different datacenters. How do you detect the conflict?"
+
+<details>
+<summary>Model answer</summary>
+
+With causal metadata: a vector clock or dotted version vector on the record. Each write carries the context it observed; on merge, if neither version dominates, the writes are concurrent and the system has a real conflict. Then the resolution is a product decision: last-write-wins for low-stakes fields, a multi-value register that surfaces both, or a merge rule such as set union. A physical timestamp alone cannot distinguish "concurrent" from "later".
+
+</details>
+
+**What earns the point:** dominance comparison and the explicit resolution rule.
+
+### Q2. "Explain how Spanner achieves external consistency."
+
+<details>
+<summary>Model answer</summary>
+
+TrueTime exposes the current time as an interval `[earliest, latest]` backed by GPS and atomic clocks, with typical uncertainty of 1–7 ms. A transaction takes its commit timestamp as `latest`, then waits until `earliest` passes that timestamp — commit-wait — before releasing locks. Any transaction that starts afterwards is guaranteed to see a later timestamp, so the serial order matches real time. The price is 1–14 ms of added commit latency and the clock infrastructure.
+
+</details>
+
+**What earns the point:** the interval, commit-wait, and the latency price.
+
+### Q3. "You are designing a global ledger without TrueTime. What are your options?"
+
+<details>
+<summary>Model answer</summary>
+
+Four, in increasing cost. Accept causal consistency and resolve conflicts explicitly. Use a global sequencer that assigns monotonic IDs, sharded if needed. Use a consensus group to totally order writes, which costs a cross-region round trip. Or use HLC plus a bounded-skew wait, which gives external consistency modulo the assumed skew. For a ledger, I would choose consensus or a sequencer with idempotent writes, because the ordering is the product.
+
+</details>
+
+**What earns the point:** naming the cost of each option.
+
+### Q4. "What is a Lamport clock, and what can it not tell you?"
+
+<details>
+<summary>Model answer</summary>
+
+A per-process counter incremented on every event and advanced to `max(local, received) + 1` on receive. It guarantees that if A causally precedes B then `clock(A) < clock(B)`. It cannot tell you that a smaller clock means "happened before", and it cannot distinguish concurrent events from causally ordered ones; two processes can hold the same value concurrently.
+
+</details>
+
+**What earns the point:** the one-way implication.
+
+### Q5. "Why does last-write-wins with wall clocks lose data?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the loser is silently discarded, and the ordering that decided the winner was a clock comparison, not a causal one. Two concurrent writes can be ordered arbitrarily by a few milliseconds of drift, and the write with the earlier timestamp can be the one the user made last in real time. LWW is acceptable only when the value is a cache or the writes are idempotent by design.
+
+</details>
+
+**What earns the point:** silent loss and clock drift.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is the happens-before relation?</summary>
+
+A → B means A could have influenced B: same-process order, send before receive, or transitive closure.
+</details>
+
+<details>
+<summary>What do concurrent events mean?</summary>
+
+Neither A → B nor B → A; neither could have influenced the other.
+</details>
+
+<details>
+<summary>What does a Lamport clock guarantee?</summary>
+
+If A → B then clock(A) < clock(B); the converse does not hold.
+</details>
+
+<details>
+<summary>What does a vector clock add?</summary>
+
+It detects concurrency exactly: V1 < V2, V2 < V1, or neither (concurrent).
+</details>
+
+<details>
+<summary>What is the problem with vector clock size?</summary>
+
+It grows linearly with the number of processes, which is impractical at large membership.
+</details>
+
+<details>
+<summary>What are dotted version vectors?</summary>
+
+A compressed causal context that attaches a single dot to each value, used in Riak.
+</details>
+
+<details>
+<summary>What does an HLC combine?</summary>
+
+Physical time and a logical counter, in 64 bits, preserving causality while approximating wall time.
+</details>
+
+<details>
+<summary>What is TrueTime's output?</summary>
+
+An interval `[earliest, latest]` guaranteed to contain the true time, with 1–7 ms typical uncertainty.
+</details>
+
+<details>
+<summary>What is commit-wait?</summary>
+
+Waiting until `TT.now().earliest` exceeds the assigned commit timestamp before releasing locks.
+</details>
+
+<details>
+<summary>What does external consistency mean?</summary>
+
+If T2 starts after T1 commits in real time, then T2's timestamp is later than T1's.
+</details>
+
+<details>
+<summary>Why must you not use a wall clock to measure a duration?</summary>
+
+Because NTP can step it backward or forward; use a monotonic clock instead.
+</details>
+
+<details>
+<summary>What did the 2012 leap second expose?</summary>
+
+Code that assumed `time.now()` increases monotonically; the kernel busy-looped and took down large services.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does `clock(A) < clock(B)` prove?
+2. What does a vector clock detect that a Lamport clock cannot?
+3. What is TrueTime's uncertainty?
+4. What is the cost of commit-wait?
+5. What clock do you use for durations?
+
+<details>
+<summary>Answers</summary>
+
+1. Nothing by itself; only A → B implies the inequality. 2. Concurrency. 3. Typically 1–7 ms. 4. 1–14 ms of commit latency. 5. A monotonic clock.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a new engineer, without notes, why "just use the timestamp" is not an ordering strategy.
+
+<details>
+<summary>Model answer</summary>
+
+Every machine has its own clock, and those clocks drift and get corrected, sometimes backwards. So a timestamp tells you approximately when something happened on that machine, but comparing two machines' timestamps can invert the real order. If you then resolve a conflict by "later timestamp wins", you can silently discard the write that actually happened second. The fix is to track causality: record what each write had seen when it was made, so you can tell whether one write knew about the other or whether they were concurrent. If they were concurrent, you need a product rule — keep both, merge them, or ask the user — because the clocks cannot decide it for you.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the clock types
+- [ ] 2 — I can explain happens-before
+- [ ] 3 — I can compare Lamport, vector, HLC, and TrueTime
+- [ ] 4 — I can defend the cost of external consistency
+- [ ] 5 — I can choose an ordering strategy for a design
+
+---
+
 ## Cross-References
 
 - See [DSA/system-design-ds/vector-clock.md](../../DSA/system-design-ds/) for vector clock implementation details

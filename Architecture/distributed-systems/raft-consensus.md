@@ -541,6 +541,204 @@ Everything else (commitIndex, lastApplied, leader state, nextIndex, matchIndex) 
 
 ---
 
+## Checkpoint — The Raft Test
+
+<details>
+<summary>Why does Raft need a majority rather than any single node to elect a leader?</summary>
+
+Because two disjoint majorities cannot exist: any two sets of `⌊N/2⌋ + 1` nodes overlap in at least one node, and that node votes once per term. A rule of "any node can elect" would allow two leaders in different partitions. The majority rule converts the overlap into a safety property: one leader per term, and the next leader must contain every committed entry.
+
+</details>
+
+<details>
+<summary>Why must a candidate have an up-to-date log to win?</summary>
+
+Because the election restriction is what preserves committed entries. If a node with a shorter or older log could win, it could overwrite entries that a majority had already committed, and a client that saw the commit would lose its write. The voter compares the last log index and term and refuses a candidate that is behind.
+
+</details>
+
+<details>
+<summary>Why can a leader not serve a lease-based read after losing contact with the majority?</summary>
+
+Because the lease is a time-based assumption. If the leader is partitioned and its clock or lease expires later than the followers' election timeout, the followers elect a new leader while the old one still believes it holds the lease. It would serve a stale read. ReadIndex avoids this by confirming leadership with a heartbeat round before answering.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Walk me through a write in Raft."
+
+<details>
+<summary>Model answer</summary>
+
+The client sends the command to the leader. The leader appends it to its log with the current term and index, then sends `AppendEntries` to the followers. When a majority has persisted the entry, the leader commits it, applies it to the state machine, and returns to the client. The followers learn the commit index on the next append or heartbeat and apply it themselves. The write costs one round trip plus an fsync on a majority, which is why a LAN write is 1–5 ms and a cross-region write is 50–150 ms.
+
+</details>
+
+**What earns the point:** append, majority persist, commit, apply — in that order.
+
+### Q2. "What happens when the leader crashes?"
+
+<details>
+<summary>Model answer</summary>
+
+Followers stop receiving heartbeats and time out after a randomised 150–300 ms. A follower increments the term, becomes a candidate, and requests votes. A majority elects a leader, typically within one or two timeouts, so 150–500 ms of unavailability. The new leader's log contains every committed entry because of the election restriction; entries that were on the old leader but never committed are overwritten.
+
+</details>
+
+**What earns the point:** randomised timeout, majority, and the fate of uncommitted entries.
+
+### Q3. "How many nodes do you need for two failures?"
+
+<details>
+<summary>Model answer</summary>
+
+Five. A Raft cluster of N nodes tolerates `⌊(N−1)/2⌋` failures, so three tolerates one and five tolerates two. The cost is more replication traffic and a larger quorum for every write. The decision is a availability budget: if the cluster must survive a zone loss plus one node, five across three zones is the minimum.
+
+</details>
+
+**What earns the point:** the fault-tolerance formula and the cost.
+
+### Q4. "Why not store application data in etcd?"
+
+<details>
+<summary>Model answer</summary>
+
+Because etcd is a coordination store: every write goes through a Raft round and is retained in the log and the MVCC store, and the recommended dataset is small — on the order of a few gigabytes. Application data at high write rates would saturate the log, the compaction, and the fsync path. Use etcd for locks, leader election, config, and membership; use a partitioned store for the data itself.
+
+</details>
+
+**What earns the point:** the coordination-store role and the size limit.
+
+### Q5. "What are the most common Raft implementation bugs?"
+
+<details>
+<summary>Model answer</summary>
+
+Failing to persist `currentTerm`, `votedFor`, and the log before acknowledging an RPC; not stepping down immediately on a higher term; voting for a candidate that is behind; committing an entry from a previous term by counting replicas; and applying an entry before it is persisted. Each one breaks an invariant that the proof depends on, which is why production teams use a mature library rather than writing the protocol from the paper.
+
+</details>
+
+**What earns the point:** persistence before acknowledgement and the term rules.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What are the three Raft states?</summary>
+
+Follower, candidate, and leader.
+</details>
+
+<details>
+<summary>What triggers an election?</summary>
+
+A follower misses heartbeats for its randomised election timeout.
+</details>
+
+<details>
+<summary>What is a Raft term?</summary>
+
+A monotonically increasing logical clock; one leader per term, and a higher term forces a step-down.
+</details>
+
+<details>
+<summary>What does a majority commit require?</summary>
+
+The entry persisted on a majority of nodes.
+</details>
+
+<details>
+<summary>Why is the election timeout randomised?</summary>
+
+To avoid split votes when several followers time out together.
+</details>
+
+<details>
+<summary>What is the election restriction?</summary>
+
+A candidate must have a log at least as up to date as the voter's, or the voter refuses.
+</details>
+
+<details>
+<summary>What must be persisted before an RPC response?</summary>
+
+`currentTerm`, `votedFor`, and the log entry.
+</details>
+
+<details>
+<summary>What is ReadIndex?</summary>
+
+A heartbeat round to confirm leadership before serving a linearizable read.
+</details>
+
+<details>
+<summary>What is the availability cost of a partition?</summary>
+
+The minority side becomes unavailable; only the majority can commit.
+</details>
+
+<details>
+<summary>How many failures does a 5-node cluster tolerate?</summary>
+
+Two.
+</details>
+
+<details>
+<summary>What is the typical LAN write latency?</summary>
+
+1–5 ms, one round trip plus fsync on a majority.
+</details>
+
+<details>
+<summary>Why not put application data in etcd?</summary>
+
+It is a coordination store with a small dataset target and a Raft round on every write.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. How many nodes tolerate two failures?
+2. What is the election timeout range?
+3. What must be persisted before an ACK?
+4. What does the minority side of a partition do?
+5. What is the cross-region write cost?
+
+<details>
+<summary>Answers</summary>
+
+1. Five. 2. Typically 150–300 ms, randomised. 3. `currentTerm`, `votedFor`, and the log. 4. It becomes unavailable. 5. About 50–150 ms, one RTT plus fsync.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why the database needs five machines instead of three and what that buys.
+
+<details>
+<summary>Model answer</summary>
+
+The database keeps three copies of every change so it can survive one machine failing. With five, it can survive two at the same time, which matters because failures are correlated: when a whole availability zone goes down, it can take more than one machine with it. The cost is more machines, more network traffic for every write, and a slightly slower commit because more copies must acknowledge. So the question is not "how many machines do we have" but "what failure do we need to survive without losing data or stopping". If the answer is a zone plus a machine, five is the number.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the Raft states
+- [ ] 2 — I can trace a write and a leader election
+- [ ] 3 — I can size a cluster for a failure budget
+- [ ] 4 — I can defend the CP trade-off
+- [ ] 5 — I can explain the common implementation bugs
+
+---
+
 ## FAANG Interview Application
 
 **Likely interview questions:**
@@ -569,15 +767,6 @@ When designing any system that requires strong consistency:
 
 > Raft trades availability for consistency — during a partition, the minority partition becomes unavailable rather than accepting writes that might conflict with the majority. This is the right trade-off for coordination data (locks, config, leader election) but the wrong trade-off for user-facing writes at scale. That's why you'd use etcd to elect a shard leader, but Cassandra (AP) to store the shard data.
 
----
-
-## Cross-References
-
-- [paxos-and-consensus-variants.md](./paxos-and-consensus-variants.md) — Single-decree Paxos, Multi-Paxos, EPaxos; what Raft improves on
-- [distributed-locking-and-coordination.md](./distributed-locking-and-coordination.md) — etcd (Raft-based) used for distributed locks, leader election, and fencing tokens
-- [failure-detection-and-recovery.md](./failure-detection-and-recovery.md) — election timeout as failure detector; quorum enforcement preventing split-brain
-- [consistency-models.md](./consistency-models.md) — linearizability guarantee Raft provides (ReadIndex protocol for linearizable reads)
-- [write-ahead-log-and-storage-internals.md](./write-ahead-log-and-storage-internals.md) — Raft log as a WAL; snapshot + log recovery; the log as universal primitive
 ---
 
 ## Cross-References

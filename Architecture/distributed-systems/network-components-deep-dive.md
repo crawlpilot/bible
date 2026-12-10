@@ -825,6 +825,204 @@ Microservices
 
 ---
 
+## Checkpoint — The Component Test
+
+<details>
+<summary>Why does an L4 load balancer not need to terminate TLS?</summary>
+
+Because it routes on IP and port without inspecting the payload, so it can forward encrypted bytes untouched. That is also why it is cheaper and faster per connection: no handshake, no HTTP parsing, no per-request state. The cost is that it cannot route by path, header, or cookie, and it cannot apply HTTP-level policy.
+
+</details>
+
+<details>
+<summary>Why is DNS failover not a substitute for a load balancer?</summary>
+
+Because the client caches the answer for the TTL. With a 60-second TTL, a failed endpoint keeps receiving new connections for up to a minute, and clients that already resolved it keep using it until their cache expires. DNS is a coarse, eventually consistent steering mechanism; health-based connection routing needs a proxy in the path.
+
+</details>
+
+<details>
+<summary>Why does the proxy choice follow the traffic direction?</summary>
+
+Because north-south and east-west have different requirements. The edge needs static files, caching, WAF, and TLS termination; the mesh needs dynamic endpoint updates, mTLS between workloads, gRPC, circuit breaking, and per-request tracing without a restart. Nginx and HAProxy excel at the edge; Envoy was built for the mesh. Using one tool for both is possible but rarely optimal.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Walk me through a request from a client to your service."
+
+<details>
+<summary>Model answer</summary>
+
+DNS resolves the name, possibly through a GSLB policy that picks a region. The client connects to a regional L4 load balancer, which forwards TCP to an L7 proxy. The L7 proxy terminates TLS, applies routing and rate limits, and picks a backend. Inside the cluster, the service's sidecar handles service-to-service calls with mTLS, retries, and tracing. Each layer has a different failure mode and a different timeout, which is why the timeout budget has to be set end to end.
+
+</details>
+
+**What earns the point:** naming each layer and its job.
+
+### Q2. "L4 or L7? How do you choose?"
+
+<details>
+<summary>Model answer</summary>
+
+Choose L4 when the protocol is not HTTP, when you need maximum throughput and minimum latency, or when the traffic must stay encrypted end to end. Choose L7 when routing depends on the request — path, host, header, cookie — or when you need TLS termination, rate limiting, retries, or observability per request. Many architectures use both: L4 at the edge for throughput and DDoS absorption, L7 behind it for routing.
+
+</details>
+
+**What earns the point:** the routing signal and the cost.
+
+### Q3. "Nginx, HAProxy, or Envoy?"
+
+<details>
+<summary>Model answer</summary>
+
+Nginx for static content, caching, and a conventional edge proxy; HAProxy for pure L4/L7 load balancing with a mature runtime API and a very stable data plane; Envoy for a service mesh, gRPC, and dynamic configuration via xDS. The memory numbers are a useful proxy for the trade: roughly 5 MB, 10 MB, and 40 MB per instance. At a hundred instances, the difference is real but small compared with the operational fit.
+
+</details>
+
+**What earns the point:** matching the tool to the workload, with a cost.
+
+### Q4. "How does GSLB decide where to send a user?"
+
+<details>
+<summary>Model answer</summary>
+
+By policy: latency-based routing to the region with the lowest measured latency, geolocation for residency or localisation, weighted for a canary, or failover based on health checks. The decision is made at resolution time, so it is coarse and cached. It is the right tool for steering between regions, not for balancing connections within one.
+
+</details>
+
+**What earns the point:** policy plus the caching limitation.
+
+### Q5. "Why is east-west traffic a bigger design problem than north-south?"
+
+<details>
+<summary>Model answer</summary>
+
+Because there is 10–100× more of it, and it multiplies with every service hop. A user request that fans out to 20 services creates 20 internal calls, each with its own timeout, retry, and failure mode. That is why the mesh exists: it centralises mTLS, retries, and telemetry so every service does not reimplement them, and it makes the call graph observable.
+
+</details>
+
+**What earns the point:** the volume and the fan-out.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is a forward proxy?</summary>
+
+A proxy in front of clients that makes requests on their behalf; the destination sees the proxy's IP.
+</details>
+
+<details>
+<summary>What is a reverse proxy?</summary>
+
+A proxy in front of servers that accepts client requests and forwards them to backends.
+</details>
+
+<details>
+<summary>What does an L4 load balancer see?</summary>
+
+IP, port, and protocol; it does not inspect HTTP.
+</details>
+
+<details>
+<summary>What does an L7 load balancer see?</summary>
+
+The full HTTP request: path, host, headers, cookies, and body.
+</details>
+
+<details>
+<summary>What is the memory cost per instance of Nginx, HAProxy, and Envoy?</summary>
+
+About 5 MB, 10 MB, and 40 MB respectively.
+</details>
+
+<details>
+<summary>Which proxy has native xDS dynamic configuration?</summary>
+
+Envoy.
+</details>
+
+<details>
+<summary>Which proxy is best for static files and caching?</summary>
+
+Nginx.
+</details>
+
+<details>
+<summary>Which proxy is known for a mature runtime API and stable L4/L7 balancing?</summary>
+
+HAProxy.
+</details>
+
+<details>
+<summary>What is GSLB?</summary>
+
+Global server load balancing: DNS-based steering between regions by latency, geography, weight, or health.
+</details>
+
+<details>
+<summary>What is the DNS failover window with a 60-second TTL?</summary>
+
+Up to 60 seconds, plus client and resolver caching.
+</details>
+
+<details>
+<summary>What is the difference between north-south and east-west traffic?</summary>
+
+North-south is client to platform; east-west is service to service inside the platform.
+</details>
+
+<details>
+<summary>Why is east-west traffic larger?</summary>
+
+Because each user request fans out into many internal calls, often 10–100× the external volume.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. Which layer routes by path and header?
+2. Which layer routes by IP and port?
+3. What is the DNS failover window?
+4. Which proxy speaks xDS?
+5. What is the memory cost of Envoy versus Nginx?
+
+<details>
+<summary>Answers</summary>
+
+1. L7. 2. L4. 3. The TTL, commonly 60 seconds, plus caching. 4. Envoy. 5. About 40 MB versus 5 MB per instance.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why a regional outage can take a minute to route around even though the health check fired immediately.
+
+<details>
+<summary>Model answer</summary>
+
+The first thing a client does is look up the service's address, and that answer is cached — by the browser, the operating system, and the network resolver — for a fixed number of seconds. When a region fails, we can change the answer, but clients that already have the old one keep using it until their copy expires. That is the delay: not the detection, but the cache. Proxies in the path can react faster because every new connection goes through them, which is why DNS steering is the first tier and not the only one.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize each component
+- [ ] 2 — I can place them on the request path
+- [ ] 3 — I can choose L4 versus L7
+- [ ] 4 — I can defend the proxy choice
+- [ ] 5 — I can handle DNS and mesh trade-offs
+
+---
+
 ## Interview Quick-Reference
 
 **Q: An L4 vs L7 load balancer — when do you use each?**

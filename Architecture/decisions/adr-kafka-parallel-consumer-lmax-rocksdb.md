@@ -276,6 +276,69 @@ Replace local RocksDB with a centralised Redis cluster for state reads.
 
 ---
 
+## Decision Review
+
+<details>
+<summary>Why is the parallelism ceiling the partition count?</summary>
+
+Because the design gives each partition its own poll thread and stream task, and a partition is consumed by exactly one task at a time. With 512 partitions, 512 tasks is the upper bound; adding JVM threads beyond the available partitions gives no more consumer parallelism. That is why the thread count and the partition count must be planned together.
+
+</details>
+
+<details>
+<summary>Why put the offset commit inside the Kafka transaction?</summary>
+
+Because the read, the processing, and the offset update must be one atomic decision. If the offset were committed outside the transaction, a crash after processing but before the commit would replay the batch, and a crash after the commit but before processing would skip it. The transactional producer makes the output and the offset commit visible together, which is what gives the exactly-once effect inside Kafka.
+
+</details>
+
+<details>
+<summary>Where does exactly-once stop in this design?</summary>
+
+At the Kafka boundary. The transactional producer covers the records it writes and the offset commit, but a write to an external database or an API call is outside that transaction. Those side effects still need idempotency keys or a deduplication table; otherwise the guarantee holds for Kafka and fails for the system of record.
+
+</details>
+
+## Flashcards
+
+<details>
+<summary>What is the parallelism ceiling?</summary>
+
+The number of Kafka partitions, 512 in this design.
+</details>
+
+<details>
+<summary>What is the ring buffer's role?</summary>
+
+A lock-free queue between the poll thread and the worker threads, so a slow worker does not block the poll loop.
+</details>
+
+<details>
+<summary>Why RocksDB in this design?</summary>
+
+It provides local state for deduplication and lookups without a network round trip per record.
+</details>
+
+<details>
+<summary>What does the transactional producer make atomic?</summary>
+
+The output records and the consumer offset commit.
+</details>
+
+<details>
+<summary>What does exactly-once not cover here?</summary>
+
+Side effects in external systems, which still need idempotency.
+</details>
+
+<details>
+<summary>What is the failure mode of too few partitions?</summary>
+
+Consumer parallelism is capped below the worker count, so the expensive work is underutilised.
+</details>
+
+---
+
 ## FAANG Interview Callouts
 
 **"Why not just add more partitions?"**  

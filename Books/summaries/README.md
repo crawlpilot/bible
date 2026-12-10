@@ -2,6 +2,8 @@
 
 > Chapter-level summaries of the books that shape principal-engineer judgment: distributed data, architecture, leadership, influence, and decision science. Read the summary to decide whether the book deserves a full read, then write down what you will do differently.
 
+> **Learning redesign:** [LEARNING_REDESIGN.md](LEARNING_REDESIGN.md) audits the 24 summaries and defines the three-speed book format. The first pilots are DDIA, Influence, The Staff Engineer's Path, and A Philosophy of Software Design.
+
 ## Documents
 
 | File | Theme | What it covers | Why it matters |
@@ -49,6 +51,7 @@
 - After each book, write three sentences: what changed in your thinking, what you will do differently, and which design or story you will attach it to.
 - Map each book to a loop: DDIA and Xu to system design, Ousterhout and Richards/Ford to design review, Larson and Reilly to behavioral, Cialdini and Voss to influence.
 - Keep a one-page "ideas I actually use" list per book; if an idea never appears in a design or conversation, drop it.
+- Use the [learning redesign plan](LEARNING_REDESIGN.md) to see the audit findings, the page template, and the conversion order.
 
 ## Gap List
 

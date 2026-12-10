@@ -340,6 +340,170 @@ A senior engineer says "we use strong consistency for writes." A principal engin
 
 ---
 
+## Checkpoint — The Model Test
+
+<details>
+<summary>Is serializable the same as linearizable?</summary>
+
+No. Serializable is a property of **transactions**: the result is equivalent to some serial order, with no real-time constraint. Linearizable is a property of **operations**: each appears to take effect atomically at a point between its invocation and response, respecting real time. Strict serializability combines both. A system can be serializable and not linearizable, which is why a transaction checker and a register checker answer different questions.
+
+</details>
+
+<details>
+<summary>Why is causal consistency the strongest model available under a partition?</summary>
+
+Because it preserves the happens-before relation — a reply cannot appear before the post it answers — without requiring a total order across independent writes. A total order needs coordination, which is unavailable on the minority side of a partition. Causal consistency keeps the order that matters to users and lets concurrent writes converge later.
+
+</details>
+
+<details>
+<summary>A vendor says "strongly consistent". What are the first three questions?</summary>
+
+Per operation or per system? Does it respect real time, or only serial order? And what happens during a partition — does the minority reject writes, or serve stale reads? "Strong" is not a model; linearizable, serializable, and strict serializable are different claims with different costs.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "What is the difference between linearizability and eventual consistency?"
+
+<details>
+<summary>Model answer</summary>
+
+Linearizability gives a single-copy illusion: every read sees the latest completed write, in real-time order, and the system behaves as if there were one copy. Eventual consistency only promises that, absent new writes, replicas converge — a read may return an older value for an unbounded but finite window. Linearizability needs coordination on the write path; eventual consistency trades that for availability and latency and pushes conflict handling to the application.
+
+</details>
+
+**What earns the point:** the real-time order and the coordination cost.
+
+### Q2. "Where does snapshot isolation fail?"
+
+<details>
+<summary>Model answer</summary>
+
+Write skew. Two transactions read overlapping rows, write disjoint rows, and jointly violate an invariant — the on-call rota, the inventory count, the balance. Snapshot isolation detects conflicts only on the same row at write time, so neither transaction sees a conflict. The fixes are a materialized conflict, a conditional write, or serializable isolation with a retry loop.
+
+</details>
+
+**What earns the point:** a concrete anomaly, not "phantoms".
+
+### Q3. "How would you choose a consistency model for a new system?"
+
+<details>
+<summary>Model answer</summary>
+
+Per operation. I list the operations, the invariant each one protects, and what the user sees if it is stale. Money and inventory get linearizable or serializable writes; catalog and timelines get eventual consistency with a bounded staleness target; a user's own writes get read-your-writes via a token. Then I price the coordination: an RTT on the sync path, and the availability of the quorum.
+
+</details>
+
+**What earns the point:** per-operation decisions and the price.
+
+### Q4. "Why is 'strong consistency' a red flag in a design review?"
+
+<details>
+<summary>Model answer</summary>
+
+Because it is not a model. It could mean linearizable, serializable, strict serializable, or "we read from the primary". Each has a different cost and a different partition behaviour. A candidate who says "strong consistency" without naming the model has not decided what happens when the network breaks.
+
+</details>
+
+**What earns the point:** naming the specific guarantee.
+
+### Q5. "When is eventual consistency the right answer?"
+
+<details>
+<summary>Model answer</summary>
+
+When the product tolerates a stale read and the writes are mergeable. A catalog, a timeline, a presence indicator, a like counter. The test is not "is stale acceptable in theory" but "what does the user see, and can we merge two concurrent writes without losing something they care about". If the answer is no, the operation needs a stronger model or a single writer.
+
+</details>
+
+**What earns the point:** the user-visible test and the merge rule.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is linearizability?</summary>
+
+Every operation appears to take effect atomically at a single point between its invocation and response, respecting real-time order.
+</details>
+
+<details>
+<summary>What is the difference between sequential and linearizable consistency?</summary>
+
+Sequential consistency preserves each client's program order but not real-time order across clients. Linearizability adds the real-time constraint.
+</details>
+
+<details>
+<summary>What anomaly does snapshot isolation permit?</summary>
+
+Write skew: two transactions read overlapping data, write disjoint rows, and jointly break an invariant.
+</details>
+
+<details>
+<summary>What does causal consistency preserve?</summary>
+
+The happens-before relation: a reply cannot be observed before the message it answers.
+</details>
+
+<details>
+<summary>What does read-your-writes require?</summary>
+
+Session tracking plus a token or LSN so a read waits until the replica has caught up to the user's last write.
+</details>
+
+<details>
+<summary>What does CAP's C mean?</summary>
+
+Linearizability. It is not ACID consistency, which is about constraints within a transaction.
+</details>
+
+<details>
+<summary>What does PACELC add to CAP?</summary>
+
+The else clause: when there is no partition, choose latency or consistency. That is the trade paid on every request.
+</details>
+
+<details>
+<summary>What is the coordination cost of linearizability?</summary>
+
+At least one round trip to a quorum on the write path, and a minority that cannot serve writes during a partition.
+</details>
+
+<details>
+<summary>What is strict serializability?</summary>
+
+Serializability plus real-time order: transactions appear in a serial order that is consistent with real time.
+</details>
+
+<details>
+<summary>When is eventual consistency acceptable?</summary>
+
+When the user tolerates a stale read and concurrent writes have a merge rule that does not lose what they care about.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does CAP's C mean?
+2. Which anomaly does snapshot isolation permit?
+3. What does read-your-writes require?
+4. What does PACELC add?
+
+<details>
+<summary>Answers</summary>
+
+1. Linearizability. 2. Write skew. 3. Session tracking plus a token or LSN. 4. The normal-case choice between latency and consistency.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [distributed-transactions.md](./distributed-transactions.md) — ACID properties and how 2PC/SAGA achieve different isolation levels

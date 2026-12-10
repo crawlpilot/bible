@@ -258,6 +258,185 @@ Team Topologies (Skelton & Pais) defines **cognitive load** as the primary const
 
 ---
 
+## Checkpoint — The Discovery Test
+
+<details>
+<summary>A Big Picture session runs the full 4–8 hours with 18 participants and produces 200 events, five clean swim lanes, and no red hotspots. Do you accept the map as the microservice boundary draft?</summary>
+
+No. Absence of hotspots in a domain that large usually means the questions were never asked, not that the domain is simple. Exceptions, refunds, disputes, and warehouse rejections are where the conflicts live, and those are the seams a boundary draft needs. Treat the swim lanes as a hypothesis, run a Process Level session on the riskiest flow, and only then commit to boundaries.
+
+</details>
+
+<details>
+<summary>Finance says "cancel" means void the invoice; Fulfilment says "cancel" means stop the shipment. A programme manager proposes one shared Cancel service. What is your answer?</summary>
+
+That is a vocabulary conflict, and the file resolves it as a Bounded Context boundary: each context keeps its own "cancel". A shared service would own two vocabularies and two sets of invariants, so every change would need both teams to agree. Record both meanings as separate glossary entries, qualify the names in code, and integrate through events or an Anti-Corruption Layer. Merge the operations only after the two meanings are shown to be identical.
+
+</details>
+
+<details>
+<summary>Midway through a Design Level session, an engineer starts resolving a hotspot about warehouse rejection, and the warehouse domain expert is not in the room. What do you do?</summary>
+
+Hotspot it and move on. The Design Level window is 1–3 hours and exists to produce Aggregate candidates, commands, and events for one context, not to settle cross-team policy. Assign an owner, book a follow-up with the warehouse expert, and carry it as a risk item into estimation. Resolving it in the room produces a confident wrong invariant, which is more expensive than a deferred answer.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Which level of Event Storming do you run first, and why?"
+
+<details>
+<summary>Model answer</summary>
+
+Big Picture, because the first question is where the boundaries are, not what the model looks like. It takes 4–8 hours with 8–20 participants and outputs a timeline, rough context boundaries, and a hotspot list. Process Level then takes 2–4 hours on one specific flow, and Design Level takes 1–3 hours per context once the boundary is settled. Running the levels out of order models internal detail inside a boundary nobody has validated.
+
+</details>
+
+**What earns the point:** the order, and the reason each level exists.
+
+### Q2. "How do you get eight domain experts to give you a day?"
+
+<details>
+<summary>Model answer</summary>
+
+Frame the session as risk reduction, not as a modelling exercise. The outputs stakeholders already care about are the hotspot list, which becomes the engineering risk register, and the Context Map, which shows which team dependencies will block a roadmap item. Open with two or three known disagreements so the first hour earns its keep, and ask for the 4–8 hours the session needs rather than for a week.
+
+</details>
+
+**What earns the point:** selling the artefacts stakeholders already want.
+
+### Q3. "Six months after the workshop, the code no longer matches the model. What failed?"
+
+<details>
+<summary>Model answer</summary>
+
+The one-time-event anti-pattern: the session was treated as complete and final. The model is supposed to live in the code with the same vocabulary, and the glossary is a living document. Revisit quarterly, and treat each vocabulary drift as evidence that either the code or the model is wrong. Without that cadence the model becomes documentation nobody trusts.
+
+</details>
+
+**What earns the point:** cadence, and the model-lives-in-code rule.
+
+### Q4. "When would you choose Domain Storytelling instead of Event Storming?"
+
+<details>
+<summary>Model answer</summary>
+
+For a single workflow from one actor's point of view, and for onboarding. Event Storming's large-group energy is too noisy for a new joiner, while Domain Storytelling is quieter, more structured, and process-level from the start. Use Big Picture Event Storming to find the boundaries, then Domain Storytelling to pin down the workflows and terminology inside them.
+
+</details>
+
+**What earns the point:** the granularity and audience trade-off.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What does an orange note represent?</summary>
+
+A domain event: something that happened, written in past tense. "Order Placed", "Payment Failed".
+</details>
+
+<details>
+<summary>What does a purple note represent?</summary>
+
+A policy: whenever X happens, do Y. For example, when Payment Failed, send a notification.
+</details>
+
+<details>
+<summary>What happens to an unresolved conflict in the session?</summary>
+
+It becomes a red hotspot. It is surfaced rather than resolved in the room, and an owner resolves it afterwards.
+</details>
+
+<details>
+<summary>How long is Big Picture Event Storming, and for how many people?</summary>
+
+4–8 hours for a complex domain, with 8–20 participants drawn from all areas plus senior engineers, product, and UX.
+</details>
+
+<details>
+<summary>What does Level 2 add beyond the timeline?</summary>
+
+Commands, policies, read models, and external systems for one process. It runs 2–4 hours per process and feeds service design directly.
+</details>
+
+<details>
+<summary>What does Level 3 produce?</summary>
+
+Aggregate candidates with their commands and events, domain event schemas, and a draft data model for one Bounded Context. It runs 1–3 hours with the team that will build the context.
+</details>
+
+<details>
+<summary>Who created Domain Storytelling?</summary>
+
+Stefan Hofer and Henning Schwentner, in the 2021 book of the same name.
+</details>
+
+<details>
+<summary>What does a pink note represent?</summary>
+
+An external system outside the domain. Stripe, a warehouse system, an email provider.
+</details>
+
+<details>
+<summary>What makes a purchase "qualifying" in the Orders glossary?</summary>
+
+A total above $50 that has been fulfilled. Disputed payments do not qualify, so it is not the same as any completed order.
+</details>
+
+<details>
+<summary>What is the loyalty upgrade rule in the glossary?</summary>
+
+Three qualifying purchases in a rolling 90-day window. Eligibility is recalculated on every OrderFulfilled event.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. How long does each of the three levels run?
+2. How many participants does Big Picture take?
+3. What does a red note mean, and who resolves it?
+4. What does a policy note encode?
+5. What two conditions make a purchase qualifying?
+
+<details>
+<summary>Answers</summary>
+
+1. Big Picture runs 4–8 hours, Process Level 2–4 hours per process, and Design Level 1–3 hours. 2. Eight to twenty participants from all areas, plus senior engineers, product, and UX. 3. A hotspot: an area of confusion, conflict, or unknown, resolved afterwards by an assigned owner rather than in the room. 4. A business rule of the form "whenever X happens, do Y", which turns one event into the next command. 5. A total above $50 and a fulfilled order, with disputed payments excluded.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a sceptical VP of Engineering why 8 hours of sticky notes with 18 people is cheaper than skipping discovery.
+
+<details>
+<summary>Model answer</summary>
+
+The session costs 18 people one day, and the output is a hotspot list and a Context Map before anyone writes code. Skipping it does not remove the work; it moves the work into implementation, where the same disagreements surface as rework and the model drifts for six months with nobody sure who owns the discrepancy. The Context Map also gives leadership something concrete: which team dependencies will block a roadmap item before planning. A rule such as "an Order is immutable once CONFIRMED" is cheap to surface on a sticky note and expensive to retrofit into an Aggregate that already allows the transition.
+
+The session is not a substitute for engineering judgement. It is where the domain experts' judgement becomes visible early enough to use.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the three levels and the sticky note colours
+- [ ] 2 — I can explain why events come before entities
+- [ ] 3 — I can plan and facilitate a Big Picture session
+- [ ] 4 — I can defend hotspot-first facilitation when a room wants to resolve everything
+- [ ] 5 — I can turn the output into a glossary, a Context Map, and a risk register
+
+---
+
 ## FAANG Interview Points
 
 **"How do you get alignment between product, business, and engineering on a complex system before you start building?"**: Event Storming. I bring domain experts, product managers, and engineers into the same room. We spend 4–8 hours building a shared event timeline — mapping what happens in the business domain, not what the system does. The output is a shared vocabulary (which becomes the Ubiquitous Language), a rough Bounded Context map (which drives team structure), and a hotspot list (which becomes the engineering risk register). The model then lives in the code — method names and class names match the vocabulary we built together.

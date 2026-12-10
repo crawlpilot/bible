@@ -217,6 +217,69 @@ We need to:
 
 ---
 
+## Decision Review
+
+<details>
+<summary>What gets harder with a hybrid stack rather than a single vendor?</summary>
+
+Three things. The team owns the self-hosted control planes — Prometheus, Thanos, Loki, Tempo — including upgrades, storage, and on-call. Trace data is split across Tempo and Honeycomb, so a debugging session can require two tools and a correlation ID discipline. And the sampling policy becomes a correctness surface: a tail-sampling rule that drops the wrong traces removes the evidence for an incident.
+
+</details>
+
+<details>
+<summary>Why send only error and slow traces to Honeycomb?</summary>
+
+Because high-cardinality analysis is the expensive part, and the traces worth analysing are the ones that failed or exceeded the latency threshold. Keeping all traces in Tempo preserves the complete record for retrieval; forwarding the interesting subset to Honeycomb keeps the analysis cost bounded. The trade is that an unusual-but-fast trace is not in Honeycomb, so the query has to start from Tempo.
+
+</details>
+
+<details>
+<summary>What would reverse this decision?</summary>
+
+If the operational load of running four stateful systems exceeds the cost of the SaaS bill, or if trace correlation across Tempo and Honeycomb becomes the dominant debugging friction. A consolidation to one vendor becomes rational when the team is small and the spend is predictable, even at a higher unit price.
+
+</details>
+
+## Flashcards
+
+<details>
+<summary>Which tool handles high-cardinality trace analysis?</summary>
+
+Honeycomb, fed by the OTel Collector with the interesting subset of traces.
+</details>
+
+<details>
+<summary>What is the tail-sampling rule?</summary>
+
+100% of error or slow traces over 2,000 ms, and 10% of normal fast traces.
+</details>
+
+<details>
+<summary>What stores metrics long-term?</summary>
+
+Prometheus with Thanos, self-hosted on EKS.
+</details>
+
+<details>
+<summary>What stores logs and traces on the self-hosted side?</summary>
+
+Loki for logs and Tempo for traces, both S3-backed.
+</details>
+
+<details>
+<summary>What instruments every service?</summary>
+
+The OpenTelemetry SDK and a Collector running as a daemonset.
+</details>
+
+<details>
+<summary>What is the main operational cost of this decision?</summary>
+
+Running four stateful self-hosted systems and owning their upgrades and on-call.
+</details>
+
+---
+
 ## Review Schedule
 
 - **30-day review**: Is OTel Collector stable? Are traces flowing correctly for payment-service? Is sampling configuration producing expected volume?

@@ -658,6 +658,69 @@ Vela agents pull pipeline step images from the internal Docker registry. First p
 
 ---
 
+## Decision Review
+
+<details>
+<summary>Why must the three changes ship together?</summary>
+
+Because each one removes the assumption the next depends on. Moving builds to Vela without the internal registry leaves the build pulling public images, which the corporate network may not allow. Moving the registry without Secrets Manager leaves credentials injected at build time, which the new pipeline no longer controls. Shipping them as one programme is what keeps the pipeline runnable at every phase boundary.
+
+</details>
+
+<details>
+<summary>What is the new failure domain introduced by the VPN?</summary>
+
+The build path now depends on a site-to-site link between the corporate data centre and the AWS VPC. If it is down, artefacts cannot reach S3 and deploys stop, even though production is healthy. That dependency needs its own monitoring, a documented fallback, and a capacity plan for the link.
+
+</details>
+
+<details>
+<summary>Why resolve secrets at runtime rather than at build time?</summary>
+
+Because build-time injection leaves the secret in the build environment, the artefact, or the logs, and rotating it requires a rebuild and redeploy. Runtime resolution from Secrets Manager gives the workload an identity, fetches the secret at start, and lets rotation happen without touching the artefact. The cost is a runtime dependency on the secrets service, which must be cached and failure-handled.
+
+</details>
+
+## Flashcards
+
+<details>
+<summary>What are the three changes in this ADR?</summary>
+
+Vela build pipeline, internal registry for dependencies, and Secrets Manager runtime resolution.
+</details>
+
+<details>
+<summary>What is the build-to-AWS transport?</summary>
+
+A dedicated site-to-site VPN, with artefacts pushed to S3.
+</details>
+
+<details>
+<summary>Why keep the internal registry?</summary>
+
+So builds resolve dependencies from a controlled source rather than the public internet.
+</details>
+
+<details>
+<summary>What is the main new dependency?</summary>
+
+The VPN between the corporate data centre and the AWS VPC.
+</details>
+
+<details>
+<summary>Why is runtime secret resolution safer?</summary>
+
+The secret is not stored in the build environment or artefact, and rotation does not require a rebuild.
+</details>
+
+<details>
+<summary>What is the rollback risk?</summary>
+
+The old pipeline must remain runnable until the new one has produced and deployed a release end to end.
+</details>
+
+---
+
 ## FAANG Interview Framing
 
 > **"Tell me about a time you improved your organisation's security posture through a technical migration."**

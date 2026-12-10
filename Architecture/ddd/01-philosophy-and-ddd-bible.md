@@ -141,3 +141,182 @@ The model should be able to **run scenarios** — walk a domain expert through a
 **"Walk me through how you'd model a payment processing domain"**: Start with Event Storming: map the domain events on a timeline (PaymentInitiated, PaymentAuthorised, PaymentSettled, PaymentFailed, RefundRequested, RefundIssued). Identify Bounded Contexts: Payments (authorisation + settlement), Fraud (risk scoring), Accounting (ledger entries), Notifications (customer-facing events). Each context owns its model of a "payment" — they look different in each. In the Payments context, use Aggregate design: `Payment` is the aggregate root; `PaymentAttempt` is a child entity; `Money` is a Value Object. The aggregate enforces the invariant: you cannot authorise a payment that is already settled.
 
 **"What's the most common DDD mistake you've seen?"**: The Anemic Domain Model. Teams add DDD vocabulary — they have `PaymentEntity`, `PaymentRepository`, `PaymentFactory` — but `PaymentEntity` has only getters and setters. All the business logic is in `PaymentService` which has a `doPayment()` method. This is not DDD; it is procedural programming wearing DDD clothes. The fix: move the business rules into the entity and aggregate. If you can describe a business operation as a message sent to an object (`payment.authorise()`), that method belongs on the object.
+
+---
+
+## Checkpoint — The DDD Philosophy Test
+
+<details>
+<summary>A four-person startup before product-market fit wants the full tactical playbook: Aggregates, Repositories, Domain Events, Factories. What is the argument against it, and what would you do instead?</summary>
+
+The tactical investment buys consistency discipline, and that discipline only pays where the rules are complex and likely to survive. At four people with an unproven product the model changes faster than the code around it, and the 6–12 month internalisation cost lands on the people who can least afford it. Start with the strategic layer — Ubiquitous Language, boundaries, a rough Context Map — and add tactical patterns inside the Core Domain once the rules stop moving every sprint.
+
+</details>
+
+<details>
+<summary>A team keeps a Confluence page of domain concepts, but the code calls everything `DataRecord` and mutates fields through setters. Is the documented model worth anything?</summary>
+
+No. The Blue Book's position is that a model living only in documents is not a model, it is a lie, because the code is what the business actually runs. Documentation drifts silently since nothing fails when the page and the code diverge, so the divergence surfaces only when a change behaves unexpectedly. Make the implicit concepts explicit in code and let the glossary track the model instead of substituting for it.
+
+</details>
+
+<details>
+<summary>The business changed, and a model that was correct 12 months ago now mis-states the rules. Refactor the model or freeze it and patch around the edges?</summary>
+
+Refactor: refactoring toward deeper insight is normal, not evidence that the first model failed, and the model must be maintained rather than frozen. Freezing converts a visible modelling problem into invisible drift, where the code and the business disagree and each new feature encodes the disagreement. The propagation cost is real, which is why the domain layer is isolated from infrastructure before the refactor starts.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "You have one quarter and a legacy payments platform. Do you spend it on tactical DDD in the payment service, or on a context map and a glossary?"
+
+<details>
+<summary>Model answer</summary>
+
+A context map and a glossary, because the expensive and hard-to-reverse decisions are the boundary and the language. Tactical patterns applied inside the wrong boundary produce a well-modelled service in the wrong place, and the anemic-model repair can be done incrementally afterwards. One quarter buys a map, a glossary, and agreement on who owns the payment invariants; it does not buy 6–12 months of tactical maturity.
+
+</details>
+
+**What earns the point:** sequencing — boundaries before patterns, plus naming what a quarter cannot buy.
+
+### Q2. "The code says a customer becomes a member after the first purchase; the domain expert says it is the third. How do you find out which is wrong?"
+
+<details>
+<summary>Model answer</summary>
+
+Run the scenario through the model with the expert in the room: the third purchase, in which window, qualifying how. If the expert cannot follow the walkthrough and keeps saying "that's not how it works", the model is wrong, and the walkthrough is the evidence. Then encode the corrected rule as a named concept so the next divergence fails a test rather than a meeting.
+
+</details>
+
+**What earns the point:** using the model to run a scenario, not collecting another requirements document.
+
+### Q3. "What is the most common DDD failure you have seen, and what does it cost?"
+
+<details>
+<summary>Model answer</summary>
+
+The anemic domain model: `PaymentEntity` with getters and setters, and every rule in `PaymentService.doPayment()`. It costs the thing DDD was adopted for, because the rules are scattered and two callers can apply them in different orders, so the vocabulary is present and the protection is not. The repair is to move each rule onto the object it constrains so the method becomes the executable specification.
+
+</details>
+
+**What earns the point:** naming the failure as procedural code in DDD vocabulary, with a concrete repair.
+
+### Q4. "A team wants to skip strategic design because 'the domain is obvious'. What do you ask them?"
+
+<details>
+<summary>Model answer</summary>
+
+I ask them to name the Core Domain in one sentence and to show me a word that means different things to two teams. If they cannot, they are about to build a good model in an unvalidated boundary, and the aggregate refactor later is the cheap part. I also ask what happens to their aggregate when the upstream contract changes, because the answer reveals whether the boundary is real.
+
+</details>
+
+**What earns the point:** testing the boundary before accepting the pattern.
+
+---
+
+## Flashcards
+
+<details>
+<summary>Knowledge Crunching</summary>
+
+The iterative refinement of the model through developer and domain expert collaboration. The first model is always wrong; each cycle makes it richer and more accurate.
+</details>
+
+<details>
+<summary>Ubiquitous Language</summary>
+
+A vocabulary used identically in conversation, documentation, and code. It is not a translation layer between business and engineering.
+</details>
+
+<details>
+<summary>Bounded Context</summary>
+
+The explicit boundary within which one model and one vocabulary are valid. Outside that boundary the same word may mean something else.
+</details>
+
+<details>
+<summary>The three modes of DDD practice</summary>
+
+Collaborative discovery, strategic design, tactical design. They are sequenced: language and boundaries before patterns.
+</details>
+
+<details>
+<summary>Core Domain</summary>
+
+The subdomain that is the competitive advantage. It gets the best engineers, the build-not-buy decision, and the full tactical toolkit.
+</details>
+
+<details>
+<summary>Supple Design</summary>
+
+Code that reads like the domain rather than like CRUD, expressed through intention-revealing interfaces and side-effect-free functions.
+</details>
+
+<details>
+<summary>Anemic Domain Model</summary>
+
+Domain-shaped classes with only getters and setters, and all rules in services. It is procedural code wearing DDD vocabulary.
+</details>
+
+<details>
+<summary>What Vernon's red book adds</summary>
+
+Explicit aggregate design rules, domain events as first-class citizens, application services, CQRS and event sourcing integration, and concrete context isolation.
+</details>
+
+<details>
+<summary>Why documentation-only models fail</summary>
+
+Because nothing fails when the page and the code diverge. A model that is not in the code is not enforced anywhere.
+</details>
+
+<details>
+<summary>The aggregate's consistency rule</summary>
+
+One transaction modifies at most one aggregate. Business invariants are enforced by the aggregate, not by the service layer or the database.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What are the three modes of DDD practice, in order?
+2. What is Knowledge Crunching, and how do you know the model is good?
+3. Why must the model live in the code?
+4. What does an anemic domain model look like?
+5. How much tactical DDD does a Generic subdomain deserve?
+
+<details>
+<summary>Answers</summary>
+
+Collaborative discovery, strategic design, then tactical design. Knowledge Crunching is iterative refinement with domain experts, and the test is whether the expert can follow a scenario walkthrough without saying "that's not how it works". A model that lives only in documents decays because nothing fails when it drifts, so the concepts and invariants must be named in code. The anemic model is domain-shaped classes with getters and setters while the rules sit in a service such as `PaymentService.doPayment()`. A Generic subdomain gets no tactical DDD at all: it is bought or outsourced, because there is no differentiation to protect.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain DDD to a new staff engineer in one pass: the problem it solves, the order in which you apply it, and the failure it is most often mistaken for.
+
+<details>
+<summary>Model answer</summary>
+
+Projects usually fail by modelling the wrong business, not by writing bad code: the software encodes what engineers assumed rather than what the domain experts mean. The correction is Knowledge Crunching — scenarios, experts, and a model refined until a walkthrough holds — plus a Ubiquitous Language that keeps the words identical in conversation and code. Apply it in order: collaborative discovery, then strategic design for boundaries, then tactical patterns only inside the Core Domain, because a well-modelled aggregate in the wrong boundary is still wrong.
+
+The failure it is mistaken for is the anemic domain model: DDD vocabulary on classes that hold only getters and setters while the rules live in a service. That variant passes review and fails the first time two callers apply the rules in different orders, which is why the enforcement point matters more than the class names.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the three modes and the vocabulary
+- [ ] 2 — I can explain Knowledge Crunching with a concrete scenario
+- [ ] 3 — I can place strategic work before tactical work and say why
+- [ ] 4 — I can defend when tactical DDD is not worth its cost
+- [ ] 5 — I can diagnose an anemic model and describe the repair

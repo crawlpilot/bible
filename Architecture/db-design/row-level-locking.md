@@ -365,6 +365,170 @@ SET GLOBAL innodb_lock_wait_timeout = 10;
 
 ---
 
+## Checkpoint — The Row-Lock Test
+
+<details>
+<summary>Why can a missing index turn a row lock into a table-wide lock?</summary>
+
+Because the engine locks every row it examines, not only the rows it returns. Without an index on the predicate, the scan examines every row and locks them, so a statement intended for one row blocks writes across the table. The lock is a symptom; the missing index is the cause.
+
+</details>
+
+<details>
+<summary>What is an InnoDB gap lock, and when does it fire?</summary>
+
+A lock on the gap between index entries, taken under `REPEATABLE READ` for range predicates and some unique-key lookups. It prevents phantoms by stopping inserts into the gap. It fires for locking reads and writes, not for plain snapshot reads, and it is a common source of deadlocks between range statements.
+
+</details>
+
+<details>
+<summary>What is a HOT update in PostgreSQL?</summary>
+
+A Heap-Only Tuple update: the new row version fits on the same page, and no indexed column changed, so PostgreSQL does not need to add a new index entry. It reduces index bloat for updates that touch only non-indexed columns. It is why indexing fewer columns also makes updates cheaper.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does MVCC let readers and writers avoid blocking each other?"
+
+<details>
+<summary>Model answer</summary>
+
+An update writes a new row version and marks the old one with the writer's transaction ID. A reader follows its snapshot visibility rules and reads the version it is allowed to see, without taking a lock. Writers block other writers on the same row, but not readers. The cost is version storage and vacuum.
+
+</details>
+
+**What earns the point:** versions and snapshot visibility, not "MVCC".
+
+### Q2. "What is the difference between a row lock and a table lock?"
+
+<details>
+<summary>Model answer</summary>
+
+A row lock blocks writers to that row; a table lock blocks a broader set of operations on the table. Engines take table-level intention locks even when locking rows, and DDL takes stronger table locks. The practical issue is that a row lock can escalate to a table-wide effect when the statement scans without an index.
+
+</details>
+
+**What earns the point:** intention locks and the escalation path.
+
+### Q3. "Why does `SELECT ... FOR UPDATE` on a range cause phantom protection?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the engine locks the index range, including the gaps, so a concurrent insert that would fall inside the range waits. That prevents the phantom: a re-run of the range query cannot see a new row. Under snapshot isolation, a plain read does not take these locks, so a phantom is possible even though the read is consistent.
+
+</details>
+
+**What earns the point:** range and gap locks, and the snapshot contrast.
+
+### Q4. "What makes an update cause index bloat?"
+
+<details>
+<summary>Model answer</summary>
+
+Updating an indexed column creates a new index entry and leaves the old one to be cleaned by vacuum. Frequent updates to indexed columns produce bloat, slower scans, and more I/O. HOT updates avoid this when no indexed column changes and the new version fits on the same page, which is why index design and update patterns are connected.
+
+</details>
+
+**What earns the point:** indexed column updates and HOT.
+
+### Q5. "How would you diagnose a lock wait?"
+
+<details>
+<summary>Model answer</summary>
+
+Find the blocked session and the session holding the lock, then the statement each is running. Check whether the blocked statement is scanning without an index, whether the holder is idle in transaction, and whether the lock is a row lock or a range lock. The fix is usually an index, a shorter transaction, or a different lock order.
+
+</details>
+
+**What earns the point:** the holder, the waiter, and the statement.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is MVCC?</summary>
+
+Multi-version concurrency control: writers create new row versions and readers follow a snapshot, so readers do not block writers.
+</details>
+
+<details>
+<summary>What is a gap lock?</summary>
+
+An InnoDB lock on the gap between index entries, preventing inserts that would create a phantom.
+</details>
+
+<details>
+<summary>When does a row lock behave like a table lock?</summary>
+
+When the statement scans without a usable index and locks every row it examines.
+</details>
+
+<details>
+<summary>What is a HOT update?</summary>
+
+A PostgreSQL update that fits on the same page and changes no indexed column, so no new index entry is needed.
+</details>
+
+<details>
+<summary>Why does MVCC need vacuum?</summary>
+
+Because old row versions remain until no snapshot can see them; vacuum reclaims the space.
+</details>
+
+<details>
+<summary>What is an intention lock?</summary>
+
+A table-level lock that signals a transaction intends to lock rows in the table.
+</details>
+
+<details>
+<summary>What causes a phantom read?</summary>
+
+A concurrent insert or delete that changes the set of rows a range query returns on re-execution.
+</details>
+
+<details>
+<summary>What is lock escalation?</summary>
+
+Replacing many fine-grained locks with a coarser one, increasing contention and deadlock risk.
+</details>
+
+<details>
+<summary>Why does indexing fewer columns make updates cheaper?</summary>
+
+Fewer index entries to maintain, and more updates qualify as HOT.
+</details>
+
+<details>
+<summary>What is the first thing to check in a lock wait?</summary>
+
+Whether the blocked statement is scanning without an index; then the holder's transaction state.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does MVCC let readers avoid?
+2. What is a gap lock for?
+3. When does a row lock become table-wide?
+4. What is a HOT update?
+
+<details>
+<summary>Answers</summary>
+
+1. Blocking on writers. 2. Preventing phantoms by locking the range between index entries. 3. When the statement scans without an index. 4. An update that changes no indexed column and fits on the same page.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [optimistic-locking.md](./optimistic-locking.md) — application-level conflict detection as an alternative to row locks

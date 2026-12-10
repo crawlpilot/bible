@@ -323,6 +323,170 @@ No application code needed to manage the version — SQL Server does it.
 
 ---
 
+## Checkpoint — The Optimistic Test
+
+<details>
+<summary>Why is a version check not a lock?</summary>
+
+Because it holds nothing while the transaction runs. The conflict is detected at write time, when the `UPDATE ... WHERE version = ?` matches zero rows. The cost is a retry; the benefit is that no other writer is blocked while the first one thinks, computes, or waits on a network call.
+
+</details>
+
+<details>
+<summary>When does optimistic locking turn into a retry storm?</summary>
+
+When contention is high. If 200 writers compete for one row, one wins and 199 retry, then 198 retry again. The retries add load and the conflict rate rises with concurrency, so the system can enter a loop where no one makes progress. Measure the conflict rate; above roughly 10%, pessimistic locking or a partitioned counter is usually cheaper.
+
+</details>
+
+<details>
+<summary>Why is a version counter better than a timestamp?</summary>
+
+Because clocks can go backwards, tie, or disagree across nodes. A monotonic integer assigned by the database has a total order and no ambiguity. A timestamp is acceptable only when the database assigns it and the resolution is sufficient for the write rate.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does optimistic locking work?"
+
+<details>
+<summary>Model answer</summary>
+
+Every row carries a version. The read returns it, the update includes it in the `WHERE` clause, and the database increments it. If another writer changed the row, the version no longer matches, the update affects zero rows, and the application retries with a fresh read. No lock is held between the read and the write.
+
+</details>
+
+**What earns the point:** the conditional update and the zero-row signal.
+
+### Q2. "When would you choose pessimistic over optimistic locking?"
+
+<details>
+<summary>Model answer</summary>
+
+When contention is high and the retry is expensive or user-visible. A counter with 200 writers, a seat map, a job queue. Pessimistic locking blocks the second writer instead of making it retry, which is cheaper when the work between the read and the write is long and likely to conflict. The cost is lock hold time and deadlock risk.
+
+</details>
+
+**What earns the point:** contention and retry cost.
+
+### Q3. "How do you retry an optimistic conflict?"
+
+<details>
+<summary>Model answer</summary>
+
+Re-read the row, re-apply the business logic, and retry the conditional update, with a bounded number of attempts and jitter. The retry must be outside the transaction, and any side effect must be idempotent or deferred. If the operation is not safe to repeat, the retry needs a deduplication key.
+
+</details>
+
+**What earns the point:** whole-operation retry and idempotency.
+
+### Q4. "How does an ORM's `@Version` interact with a bulk update?"
+
+<details>
+<summary>Model answer</summary>
+
+A bulk `UPDATE` that bypasses the ORM does not increment the version unless the SQL does it explicitly, so the next ORM write can overwrite the change. Either include `version = version + 1` in the bulk statement and check it, or route the bulk update through a path that maintains the invariant. Silent version drift is a common source of lost updates.
+
+</details>
+
+**What earns the point:** the bypass and the version drift.
+
+### Q5. "What is the failure mode of optimistic locking at scale?"
+
+<details>
+<summary>Model answer</summary>
+
+A retry storm under contention. The conflict rate rises with concurrency, retries add load, and the tail latency grows. The fixes are to reduce contention — partition the counter, shard the hot row, queue the writes — or to switch to pessimistic locking for that specific resource. Raising the retry count makes it worse.
+
+</details>
+
+**What earns the point:** the feedback loop and the structural fix.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is optimistic locking?</summary>
+
+Detecting conflicts with a version check at write time, without holding a lock between the read and the write.
+</details>
+
+<details>
+<summary>What SQL expresses an optimistic update?</summary>
+
+`UPDATE t SET ..., version = version + 1 WHERE id = ? AND version = ?`; zero rows means a conflict.
+</details>
+
+<details>
+<summary>Why does optimistic locking scale for reads?</summary>
+
+Because readers never block and no lock is held while the application computes.
+</details>
+
+<details>
+<summary>When does optimistic locking fail?</summary>
+
+Under high contention, where the retry rate becomes a load amplifier.
+</details>
+
+<details>
+<summary>What is the retry budget for a conflict?</summary>
+
+A small bounded number of attempts with jitter; beyond that, reduce contention or change the mechanism.
+</details>
+
+<details>
+<summary>Why is a version integer better than a timestamp?</summary>
+
+Because it is monotonic and has no clock skew or tie ambiguity.
+</details>
+
+<details>
+<summary>What breaks a bulk update with an ORM version?</summary>
+
+The bulk statement bypasses the ORM and does not increment the version, so the next write can overwrite it.
+</details>
+
+<details>
+<summary>What is the alternative under high contention?</summary>
+
+Pessimistic locking, a partitioned counter, or a queue that serializes the writes.
+</details>
+
+<details>
+<summary>Does optimistic locking prevent write skew?</summary>
+
+No. It detects same-row conflicts; an invariant across rows still needs a materialized conflict or serializability.
+</details>
+
+<details>
+<summary>What does a zero-row update mean?</summary>
+
+Either the version changed or the row was deleted; the application must distinguish the two before retrying.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does the conditional update check?
+2. What does zero rows mean?
+3. When does optimistic locking become a retry storm?
+4. What is the alternative?
+
+<details>
+<summary>Answers</summary>
+
+1. The version. 2. A conflict or a deleted row. 3. Under high contention. 4. Pessimistic locking, a partitioned counter, or a queue.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [pessimistic-locking.md](./pessimistic-locking.md) — `SELECT FOR UPDATE`; when to prefer pessimistic; deadlock handling

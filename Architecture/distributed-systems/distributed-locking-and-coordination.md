@@ -308,3 +308,182 @@ Consume token (atomic CAS on etcd):
 
 **Principal-level signal:**
 > "Distributed locks are a code smell at high scale. If you find yourself reaching for a distributed lock for every write, you have a design problem. The correct question is: can I restructure this as a single-resource compare-and-swap, a CRDT, or a queue-based serialization? Locks are appropriate for coordinating rare, exclusive operations — like leader election or migrating a resource. For high-throughput mutual exclusion, redesign the data model so competing writers work on non-overlapping keys, or use optimistic concurrency (CAS) with retry. Reserve distributed locks for where they're truly necessary, and always pair them with fencing tokens at the storage layer."
+
+---
+
+## Checkpoint — The Lock Test
+
+<details>
+<summary>Why is a lock without a fencing token unsafe?</summary>
+
+Because the lock holder can pause — a GC pause, a VM freeze, a network stall — longer than the lease TTL. The lock service expires the lease and grants it to another process, while the first process resumes believing it still holds the lock. Two writers, one resource. A fencing token, checked by the storage layer, rejects the stale writer's write.
+
+</details>
+
+<details>
+<summary>Why is Redlock controversial?</summary>
+
+Because its safety depends on timing and clock assumptions that a paused process can violate. It requires a majority of independent Redis nodes, bounded clock drift, and a lease longer than the operation. A process that pauses after acquiring the lock can still write after the lease expires, and Redlock has no fencing token to stop it. It is an efficiency mechanism, not a correctness guarantee.
+
+</details>
+
+<details>
+<summary>When is a lease better than a lock?</summary>
+
+When the work is long-running and the holder must be replaceable. A lease has a TTL and a renewal, so a failed holder is replaced without manual intervention. The cost is that the holder must assume it can lose the lease at any moment, which is why every write needs the fencing token.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How do you implement a distributed lock correctly?"
+
+<details>
+<summary>Model answer</summary>
+
+A lease with a TTL, a monotonically increasing fencing token, and a storage layer that rejects any write carrying a token older than the latest it has seen. The lock service can be Redis, etcd, or a database row; the correctness comes from the token check at the resource, not from the lock service's consensus. If the resource cannot check a token, the lock is advisory.
+
+</details>
+
+**What earns the point:** the token check at the resource, not the lock implementation.
+
+### Q2. "What is the GC pause problem?"
+
+<details>
+<summary>Model answer</summary>
+
+A process holding a lease pauses — a stop-the-world GC, a VM migration, a swapped page — for longer than the TTL. The lease expires and another process acquires it. When the first process resumes, it still believes it holds the lease and writes. The lock was correct at acquisition and wrong at use. Fencing tokens close the gap; longer TTLs only make the pause rarer.
+
+</details>
+
+**What earns the point:** the pause and the stale belief.
+
+### Q3. "Why not use `SETNX` as a lock?"
+
+<details>
+<summary>Model answer</summary>
+
+Because `SETNX` gives mutual exclusion only while the key exists, and the expiry is a separate operation that can fail or be based on a clock that drifts. It has no fencing token, no renewal semantics, and no protection against a paused holder. It is fine for a best-effort deduplication hint, not for a correctness-critical section.
+
+</details>
+
+**What earns the point:** the missing token and the timing assumptions.
+
+### Q4. "How do you elect a leader?"
+
+<details>
+<summary>Model answer</summary>
+
+With a consensus protocol — Raft or Paxos — not with a lock. Consensus gives a term number, a single leader per term, and a log that the new leader must have. A lock service can approximate it, but the storage layer still needs to reject stale leaders, which is the same fencing problem. For leader election, use etcd, ZooKeeper, or the database's consensus, and carry the term as the fencing token.
+
+</details>
+
+**What earns the point:** consensus and the term as a token.
+
+### Q5. "What is the alternative to a distributed lock?"
+
+<details>
+<summary>Model answer</summary>
+
+Restructure so the contention disappears: a single writer per key, a compare-and-set with a version, a queue that serializes by partition, or a CRDT that merges concurrent writes. Locks are a last resort because they convert a data problem into a coordination problem with a failure mode. The best lock is the one the design does not need.
+
+</details>
+
+**What earns the point:** redesign before coordination.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is a fencing token?</summary>
+
+A monotonically increasing token issued with a lease; the resource rejects writes carrying an older token.
+</details>
+
+<details>
+<summary>What problem does a fencing token solve?</summary>
+
+A holder that pauses past its lease and resumes believing it still owns the resource.
+</details>
+
+<details>
+<summary>Why is a lock without fencing only advisory?</summary>
+
+Because the resource cannot tell a stale holder from the current one.
+</details>
+
+<details>
+<summary>What is Redlock?</summary>
+
+A Redis-based distributed lock algorithm requiring a majority of independent nodes; it is an efficiency mechanism, not a correctness guarantee.
+</details>
+
+<details>
+<summary>What is a lease?</summary>
+
+A lock with a TTL and renewal, so a failed holder is replaced automatically.
+</details>
+
+<details>
+<summary>Why can a GC pause break a lock?</summary>
+
+The holder stops while the lease expires; on resume it writes with a stale belief.
+</details>
+
+<details>
+<summary>What should leader election use?</summary>
+
+A consensus protocol with terms, not an ad hoc lock.
+</details>
+
+<details>
+<summary>What are the lock alternatives?</summary>
+
+Single writer per key, compare-and-set, queue serialization, and CRDTs.
+</details>
+
+<details>
+<summary>When is a distributed lock appropriate?</summary>
+
+Rare, exclusive operations such as a migration or a leader handoff, always with fencing.
+</details>
+
+<details>
+<summary>What is the difference between a lock and a lease?</summary>
+
+A lease expires and is renewable; a lock without expiry can deadlock and has no replacement semantics.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does a fencing token prevent?
+2. What is the GC pause problem?
+3. Why is Redlock not a correctness guarantee?
+4. What is the best alternative to a lock?
+
+<details>
+<summary>Answers</summary>
+
+1. A stale holder writing after its lease expired. 2. A paused holder resumes after the lease is reassigned. 3. It depends on timing and clocks and has no fencing. 4. Redesign so the contention disappears.
+
+</details>
+
+---
+
+## Related
+
+- [Consistency models](consistency-models.md) — what the lock is trying to preserve
+- [Quorum mechanics](quorum-mechanics.md) — majority and consensus
+- [Raft consensus](raft-consensus.md) — leader election with terms
+- [Failure detection](failure-detection-and-recovery.md) — slow versus dead
+- [Failure scenarios](failure-scenarios.md) — the expired lock
+- [Idempotency](idempotency-and-exactly-once.md) — making the retry safe
+
+---
+
+*Calibrated to: Principal Engineer coordination interviews — a lease, a fencing token, and a design that needs fewer locks.*

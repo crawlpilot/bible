@@ -260,6 +260,204 @@ Result: [H(alice,1), i(bob,1)] → "Hi"
 
 ---
 
+## Checkpoint — The CRDT Test
+
+<details>
+<summary>Why can a G-Counter be merged with element-wise max but a plain integer cannot?</summary>
+
+Because the plain integer has lost the information about **who** incremented. Two nodes each add 1 to the value 5, and both arrive at 6 — merging 6 and 6 gives 6, losing one increment. The G-Counter keeps a per-node slot, so the merge can see `{node1: 6, node2: 5}` and `{node1: 5, node2: 6}` and take `{6, 6}` = 12. The state carries the provenance that makes the merge correct.
+
+</details>
+
+<details>
+<summary>What does an OR-Set do that a 2P-Set cannot?</summary>
+
+It allows an element to be re-added after removal. A 2P-Set keeps a tombstone forever, so `remove("milk")` makes `"milk"` unaddable. An OR-Set tags every add with a unique identifier and removes only the tags it has observed, so a concurrent or later add creates a new tag that survives the remove. The cost is metadata per element.
+
+</details>
+
+<details>
+<summary>Why can no CRDT enforce "inventory must not go negative"?</summary>
+
+Because the invariant spans **concurrent** operations on shared state, and a CRDT merges without coordination. Two replicas each see 1 unit and each accept a sale; the merge is a valid CRDT state with −1. Enforcing the invariant requires one of the two operations to block or fail, which is exactly the coordination the CRDT was designed to avoid.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Two users edit a document offline. How do you merge the changes?"
+
+<details>
+<summary>Model answer</summary>
+
+It depends on what "document" means to the user. For a shopping cart, an OR-Set: concurrent adds both survive and a remove only removes what it observed. For text, a sequence CRDT such as RGA or YATA, where each character carries an identifier and a reference to its predecessor, so insertions merge into a deterministic order. For a single-valued field, a multi-value register that surfaces both siblings rather than silently picking one. The choice is driven by what the product can tolerate losing.
+
+</details>
+
+**What earns the point:** matching the CRDT type to the user-visible merge semantics.
+
+### Q2. "Design a distributed counter for likes at 100M events/day."
+
+<details>
+<summary>Model answer</summary>
+
+100M/day is about 1,157/s average, so the counter is not the bottleneck; coordination would be. A G-Counter per region, merged by element-wise max, gives a coordination-free total. The read is the sum of the slots, which can be computed at the edge or in a materialized view. The trade is metadata proportional to the number of replicas, and a total that is eventually consistent. If the product needs an exact live number, the counter is the wrong abstraction; a sampled or approximate count is honest.
+
+</details>
+
+**What earns the point:** the rate arithmetic and the metadata cost.
+
+### Q3. "What is the difference between a G-Set and an OR-Set?"
+
+<details>
+<summary>Model answer</summary>
+
+A G-Set only adds; merge is union and elements are never removed. An OR-Set supports removal by tagging each add and removing only the observed tags, so a concurrent add survives. Use a G-Set for immutable membership such as a blocklist of hashed identifiers that only grows, and an OR-Set when users can remove and re-add, such as cart items or team members.
+
+</details>
+
+**What earns the point:** the tombstone problem and the tag.
+
+### Q4. "Why can't you use a CRDT to prevent overselling?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the invariant is a constraint across concurrent writes, and a CRDT's merge function is total — it must accept both states. A reservation system needs one side to fail, which means a quorum, a lock, or a conditional write. The usual architecture is consensus for the reservation and a CRDT for the soft state around it: view counts, recommendations, cart contents.
+
+</details>
+
+**What earns the point:** invariant enforcement versus merge totality.
+
+### Q5. "Where does the metadata cost show up in production?"
+
+<details>
+<summary>Model answer</summary>
+
+In storage and in the merge path. A G-Counter has one slot per replica, so a 20-region deployment stores 20 counters per key. An OR-Set stores a tag per add, so a heavily edited set grows without bound unless tags are garbage-collected after all replicas have observed them. The operational work is compaction and a bounded replica set, and it is the reason many teams use a CRDT library rather than hand-rolling one.
+
+</details>
+
+**What earns the point:** per-replica slots and tag garbage collection.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is strong eventual consistency?</summary>
+
+Any two replicas that have received the same set of updates, in any order, are in the same state.
+</details>
+
+<details>
+<summary>What mathematical structure defines a state-based CRDT?</summary>
+
+A join-semilattice: a partial order where any two states have a least upper bound, which is the merge.
+</details>
+
+<details>
+<summary>What does a G-Counter store per node?</summary>
+
+Its own increment count; the value is the sum of all slots and the merge is element-wise max.
+</details>
+
+<details>
+<summary>How does a PN-Counter work?</summary>
+
+It combines two G-Counters, one for increments and one for decrements; the value is sum(P) − sum(N).
+</details>
+
+<details>
+<summary>What is a 2P-Set's limitation?</summary>
+
+An element can never be re-added after removal, because the tombstone is permanent.
+</details>
+
+<details>
+<summary>How does an OR-Set resolve add-remove concurrency?</summary>
+
+Each add gets a unique tag; a remove deletes only the tags it observed, so a concurrent add survives.
+</details>
+
+<details>
+<summary>What is a multi-value register?</summary>
+
+A register that keeps all concurrent values as siblings for the application or user to resolve.
+</details>
+
+<details>
+<summary>What does RGA use to order concurrent inserts?</summary>
+
+A globally unique identifier per character plus a reference to the preceding character, ordered deterministically.
+</details>
+
+<details>
+<summary>Why is OT harder to implement than a sequence CRDT?</summary>
+
+The transform function must be defined for every pair of operation types, and it typically needs a central server.
+</details>
+
+<details>
+<summary>What is the core limitation of CRDTs?</summary>
+
+They cannot enforce invariants across concurrent operations; that requires coordination.
+</details>
+
+<details>
+<summary>When is LWW acceptable?</summary>
+
+For immutable or append-only data, cache invalidation, and single-writer keys where concurrent writes do not carry distinct intent.
+</details>
+
+<details>
+<summary>What is the split in a typical architecture?</summary>
+
+CRDTs for soft state such as carts, counts, and presence; consensus for hard state such as money and inventory.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What property makes two replica states mergeable without coordination?
+2. What does a G-Counter merge with?
+3. What does an OR-Set tag?
+4. What can a CRDT never enforce?
+5. Where do you use consensus instead?
+
+<details>
+<summary>Answers</summary>
+
+1. A join-semilattice for state-based CRDTs, or commutative operations for op-based ones. 2. Element-wise max per node slot. 3. Every add, so a remove only removes observed adds. 4. An invariant across concurrent operations, such as a non-negative balance. 5. Money, inventory, locks, and leader election.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why the shopping cart can merge conflicts automatically but the checkout cannot.
+
+<details>
+<summary>Model answer</summary>
+
+The cart is a set of items, and adding an item on two devices has an obvious merge: keep both. Removing an item is the only tricky case, and we resolve it by tracking which specific add the remove was responding to, so a newer add survives. Checkout is different because it enforces a rule — we must not sell the last unit twice. Two warehouses cannot both decide they sold it and merge afterwards; one of them has to be told no before the sale is confirmed. That requires a short conversation between the systems, which costs a few milliseconds and can fail if the network breaks, and that is the price of not overselling.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the CRDT types
+- [ ] 2 — I can explain the merge property
+- [ ] 3 — I can pick a type for a use case
+- [ ] 4 — I can defend the invariant limitation
+- [ ] 5 — I can design the soft/hard state split
+
+---
+
 ## Cross-References
 
 - [replication-patterns.md](./replication-patterns.md) — multi-leader conflict detection

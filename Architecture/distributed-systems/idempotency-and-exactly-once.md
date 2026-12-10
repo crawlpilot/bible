@@ -360,3 +360,182 @@ Layer 6: Downstream consumers
 
 **Principal-level signal:**
 > "Exactly-once is a stack property, not a single component property. Kafka EOS gives you exactly-once in the log, but if your consumer writes to Postgres without a deduplication check, you still process twice on consumer restart. The correct approach is: idempotency keys at the API layer (with deterministic key generation), outbox pattern for the DB→Kafka boundary, Kafka EOS for the log, and deduplication tables or naturally idempotent operations at the consumer. Each layer handles its own failure mode. The Two Generals' Problem means you can never have absolute certainty at the network layer — you can only make retries safe through idempotency."
+
+---
+
+## Checkpoint — The Exactly-Once Test
+
+<details>
+<summary>Why is exactly-once delivery impossible at the network layer?</summary>
+
+Because the sender can never distinguish a lost message from a lost acknowledgement. This is the Two Generals' Problem. The receiver can process a message and crash before acknowledging, or the acknowledgement can be lost. The only way to get an exactly-once **effect** is at-least-once delivery plus deduplication, so the receiver can recognize a repeat.
+
+</details>
+
+<details>
+<summary>What makes a good idempotency key?</summary>
+
+It must be deterministic for the same logical operation, unique across different operations, and stored with the result so a retry returns the original response rather than re-executing. A random UUID generated per attempt is not idempotent; a key derived from the client, the operation, and the request payload is. The key's scope and lifetime are part of the contract.
+
+</details>
+
+<details>
+<summary>What happens when the deduplication table expires?</summary>
+
+A retry older than the retention window is treated as new and executes again. The window must exceed the maximum retry horizon, including client retries, queue redelivery, and disaster recovery replay. If the operation is not naturally idempotent, an expired key is a correctness bug, not a cleanup detail.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "What does exactly-once actually mean?"
+
+<details>
+<summary>Model answer</summary>
+
+It means exactly-once **effect**, not exactly-once delivery. The transport is at-least-once, and the consumer makes repeats harmless with an idempotency key, a deduplication table, or a naturally idempotent operation. In Kafka, transactions and offset commits can make the read-process-write loop atomic inside Kafka, but the downstream database still needs its own deduplication.
+
+</details>
+
+**What earns the point:** effect versus delivery, and the downstream boundary.
+
+### Q2. "How do you design an idempotency key for a payment?"
+
+<details>
+<summary>Model answer</summary>
+
+The client generates a key per payment intent, not per attempt, and sends it on every retry. The server stores `(key, request_hash, response)` with a unique constraint. On a repeat, it returns the stored response; if the payload differs for the same key, it rejects with a conflict. The retention window exceeds the retry horizon, and the key is scoped to the merchant or account.
+
+</details>
+
+**What earns the point:** per intent, stored response, payload mismatch, retention.
+
+### Q3. "What happens if the client retries with a new key?"
+
+<details>
+<summary>Model answer</summary>
+
+It is a new operation, so the server executes it again. That is correct by definition — the client said it was a different request — but it is also how double charges happen when a client generates a new key on every retry. The fix is on the client: derive the key from the intent, and persist it before the first attempt.
+
+</details>
+
+**What earns the point:** the client-side responsibility.
+
+### Q4. "How does Kafka's exactly-once work?"
+
+<details>
+<summary>Model answer</summary>
+
+A transactional producer writes records and offset commits in one transaction, marked with a producer ID and epoch. Consumers with `read_committed` see only committed records, and aborted records are filtered. That gives exactly-once within the Kafka read-process-write loop. It does not cover a side effect in an external database unless that write is idempotent or part of the same transaction.
+
+</details>
+
+**What earns the point:** the transactional boundary and its limit.
+
+### Q5. "Where should deduplication state live?"
+
+<details>
+<summary>Model answer</summary>
+
+As close to the effect as possible: a unique constraint in the same database as the write, or a dedup table in the same transaction. A separate cache is faster but can lose the key and re-execute. For high volume, a partitioned dedup table with a TTL and a unique index on the key is the usual compromise, with the retention window tied to the retry horizon.
+
+</details>
+
+**What earns the point:** same-transaction state and the retention trade.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is the difference between at-least-once and exactly-once?</summary>
+
+At-least-once may deliver duplicates; exactly-once effect makes duplicates harmless through deduplication or natural idempotency.
+</details>
+
+<details>
+<summary>Why is exactly-once delivery impossible?</summary>
+
+Because a lost message and a lost acknowledgement are indistinguishable (Two Generals).
+</details>
+
+<details>
+<summary>What is an idempotency key?</summary>
+
+A deterministic identifier for a logical operation, stored with the result so a retry returns the original response.
+</details>
+
+<details>
+<summary>What must an idempotency key be scoped to?</summary>
+
+The account or merchant and the operation, with a retention window longer than the retry horizon.
+</details>
+
+<details>
+<summary>What happens if the same key arrives with a different payload?</summary>
+
+The server should reject it with a conflict rather than execute a different operation under the same key.
+</details>
+
+<details>
+<summary>What is a naturally idempotent operation?</summary>
+
+One where repeating it has the same effect, such as setting a value or deleting a row by ID.
+</details>
+
+<details>
+<summary>What does Kafka's transactional producer cover?</summary>
+
+Records and offset commits in one transaction, giving exactly-once within the Kafka loop.
+</details>
+
+<details>
+<summary>What does Kafka EOS not cover?</summary>
+
+Side effects in an external system, unless that write is idempotent or in the same transaction.
+</details>
+
+<details>
+<summary>Why does a dedup table need a TTL?</summary>
+
+To bound storage; the TTL must exceed the maximum retry and replay horizon.
+</details>
+
+<details>
+<summary>What is the outbox pattern's role in idempotency?</summary>
+
+It makes the database write and the event publication atomic, and the consumer deduplicates the at-least-once delivery.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What is impossible at the network layer?
+2. What does an idempotency key store?
+3. What happens when the key expires?
+4. What does Kafka EOS not cover?
+
+<details>
+<summary>Answers</summary>
+
+1. Exactly-once delivery. 2. The key, the request hash, and the response. 3. A late retry is treated as new and re-executes. 4. Side effects in an external system.
+
+</details>
+
+---
+
+## Related
+
+- [Consistency models](consistency-models.md) — the guarantees a retry must preserve
+- [Quorum mechanics](quorum-mechanics.md) — duplicates and repair
+- [Failure scenarios](failure-scenarios.md) — duplicate charge on failover
+- [Distributed transactions](distributed-transactions.md) — the outbox and sagas
+- [Event-sourced schemas](../db-design/event-sourced-schemas.md) — idempotent projections
+- [Contract testing](../microservices/contract-testing.md) — the API contract for retries
+
+---
+
+*Calibrated to: Principal Engineer payments and messaging interviews — at-least-once delivery, a stored key, and an effect that survives the retry.*

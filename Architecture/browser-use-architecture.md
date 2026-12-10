@@ -591,6 +591,204 @@ Each agent run holds one Chromium process. For parallel agents:
 
 ---
 
+## Checkpoint — The Agent Architecture Test
+
+<details>
+<summary>Why is the DOM serialized instead of sending raw HTML to the model?</summary>
+
+Because raw HTML is dominated by markup, scripts, and styling that carry no action semantics, and it would consume the context budget before the task starts. The serializer reduces the page to interactive elements with stable indices, a text representation, and visibility hints, capped at 40,000 characters. The index map is what lets the model say "click [3]" and the runtime resolve it to a real element.
+
+</details>
+
+<details>
+<summary>Why does the agent use an event bus rather than calling the browser directly from each action?</summary>
+
+Because it decouples intent from actuation. An action publishes `ClickElementEvent`; a watchdog listens and performs the CDP call; other watchdogs can observe the same event for logging, retries, or state updates. That is what makes behaviours composable and testable, and it means a new cross-cutting behaviour does not require editing every action handler.
+
+</details>
+
+<details>
+<summary>Why is loop detection a correctness feature rather than a cost optimisation?</summary>
+
+Because an agent that repeats the same action on the same page state makes no progress and will consume the step budget until it terminates, which looks like a hang and produces no result. Hashing the action set plus the page fingerprint in a rolling window detects the repetition and escalates to a nudge or a replan. Without it, the failure is silent: the run continues, costs tokens, and never completes.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Design an AI browser agent. What are the layers?"
+
+<details>
+<summary>Model answer</summary>
+
+Four: orchestration, perception, action, and actuation. The agent runs a step loop — assemble context, ask the model for a structured action, execute it, post-process and detect loops. Perception is a DOM service that turns the page into a token-efficient, indexed representation. Actions are a typed registry exposed to the model as schemas. Actuation is a browser session over CDP that executes the actions and emits events. The separation matters because each layer fails differently: the model can return nonsense, the page can change, the browser can crash, and the loop must survive all three.
+
+</details>
+
+**What earns the point:** the four layers and the step loop.
+
+### Q2. "Why CDP rather than Playwright's high-level API?"
+
+<details>
+<summary>Model answer</summary>
+
+CDP gives direct protocol access: DOM and accessibility trees, input events, network interception, and target management. The high-level API hides some of that behind abstractions that are convenient for tests but limiting for an agent that needs to inspect and act on arbitrary pages. CDP also lets the session pool reuse one WebSocket per tab instead of re-establishing a connection per action.
+
+</details>
+
+**What earns the point:** the protocol access and the session reuse.
+
+### Q3. "How do you keep token cost bounded on a long task?"
+
+<details>
+<summary>Model answer</summary>
+
+Four levers. The DOM is truncated at 40,000 characters and only interactive elements are indexed. Long URLs are shortened before the prompt and restored after parsing. Screenshots are optional, with placeholders on blank pages. And old history is compacted by summarising earlier steps when the budget is exceeded. Together they let a run continue for 100+ steps without unbounded growth.
+
+</details>
+
+**What earns the point:** the four levers and the cap.
+
+### Q4. "What happens when the LLM returns an invalid or empty action?"
+
+<details>
+<summary>Model answer</summary>
+
+The output is validated against a Pydantic schema, so a malformed action is rejected before execution. An empty action triggers a retry with a nudge, up to three times. Repeated failures increment the failure counter and can end the run cleanly with the history preserved. The design principle is that the model is an unreliable component and the loop must degrade rather than crash.
+
+</details>
+
+**What earns the point:** validation, bounded retry, clean termination.
+
+### Q5. "How would you run a thousand agents in parallel?"
+
+<details>
+<summary>Model answer</summary>
+
+Not with a thousand local Chrome processes. Each instance is 200–500 MB, so the memory alone is 200–500 GB, before CPU and the model calls. I would pool connections against a shared remote browser fleet, isolate each agent's context and storage, and cap concurrency by the model provider's rate limit rather than by the browser count. The bottleneck moves from memory to token throughput, which is the cheaper one to reason about.
+
+</details>
+
+**What earns the point:** the memory arithmetic and the real bottleneck.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What are the four layers of the architecture?</summary>
+
+Orchestration (Agent), perception (DOM service), action (Tools), and actuation (BrowserSession).
+</details>
+
+<details>
+<summary>What are the four phases of a step?</summary>
+
+Prepare context, get the next action, execute the actions, then post-process and finalise.
+</details>
+
+<details>
+<summary>Why is the LLM output schema-typed?</summary>
+
+To eliminate parsing ambiguity and make every action a validated, typed object.
+</details>
+
+<details>
+<summary>What is the DOM size cap?</summary>
+
+40,000 characters per prompt excerpt.
+</details>
+
+<details>
+<summary>What is the selector map?</summary>
+
+A map from an integer index to an interactive DOM node, used to resolve "click [3]".
+</details>
+
+<details>
+<summary>Why are backend node IDs used?</summary>
+
+They are stable identifiers that correlate the DOM tree with the accessibility tree.
+</details>
+
+<details>
+<summary>What does a watchdog do?</summary>
+
+It listens for an event and performs a browser behaviour, registered automatically by its `on_*` method name.
+</details>
+
+<details>
+<summary>What is the reconnect backoff?</summary>
+
+Exponential, 1 s then 2 s then 4 s, with events that pause and resume watchdogs.
+</details>
+
+<details>
+<summary>What happens on a browser crash?</summary>
+
+A `TargetCrashedEvent` produces a graceful step failure rather than a process crash.
+</details>
+
+<details>
+<summary>What happens on an LLM rate limit?</summary>
+
+The agent switches to the fallback model and increments the failure counter.
+</details>
+
+<details>
+<summary>How many times is an empty action retried?</summary>
+
+Up to three times, with a nudge.
+</details>
+
+<details>
+<summary>How much memory does a local Chrome instance use?</summary>
+
+About 200–500 MB, which is why parallel agents pool against a remote browser.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What are the four step phases?
+2. What is the DOM cap?
+3. What triggers a forced replan?
+4. What is the per-browser memory range?
+5. What does `done` validate against?
+
+<details>
+<summary>Answers</summary>
+
+1. Prepare context, get action, execute, post-process. 2. 40,000 characters. 3. A behavioural loop detected in a rolling window. 4. 200–500 MB. 5. The optional output schema.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why the agent can run for a hundred steps without the cost growing linearly.
+
+<details>
+<summary>Model answer</summary>
+
+If we sent the whole page and the whole history every time, each step would cost more than the last, and a long task would become unaffordable. So we compress both. The page is reduced to the interactive elements with short indices, capped at forty thousand characters, and long links are shortened with a note to restore them later. The history is summarised once it passes a budget, so old steps become a short recap instead of a full transcript. The agent still sees what it needs to decide the next action, but the prompt stays roughly the same size, which is what makes a hundred-step run predictable.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the components
+- [ ] 2 — I can trace one agent step
+- [ ] 3 — I can explain the DOM pipeline
+- [ ] 4 — I can defend the event-driven design
+- [ ] 5 — I can design for parallel agents and failure
+
+---
+
 ## 16. FAANG Interview Angles
 
 ### System Design Questions This Architecture Answers

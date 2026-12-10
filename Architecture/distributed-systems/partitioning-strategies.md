@@ -291,6 +291,192 @@ Production: Vitess (MySQL sharding) routes queries; BigQuery/Snowflake use MPP (
 
 ---
 
+## Checkpoint — The Partition Test
+
+<details>
+<summary>Why does `hash(key) % N` move almost every key when N changes?</summary>
+
+Because the divisor changes, so every key's remainder changes — even if the hash is unchanged. Going from 4 to 5 nodes, a key keeps its assignment only when `hash % 4 == hash % 5`, which is roughly one key in five. Consistent hashing fixes this by placing keys and nodes on the same ring, so a membership change only affects the arc adjacent to the changed node.
+
+</details>
+
+<details>
+<summary>Why do virtual nodes matter?</summary>
+
+Without them, a node's position on the ring is random, so its share of the key space is random. Four nodes can easily land 45%, 25%, 20%, and 10% — one node is 4.5× overloaded. With 100–200 virtual nodes per physical node, the shares concentrate around the mean by the law of large numbers, and a departing node's load is spread across many successors instead of dumped on one.
+
+</details>
+
+<details>
+<summary>Why is a hot key not fixed by a better partitioning strategy?</summary>
+
+Because the skew is in the key, not the hash. One celebrity's post or one flash-sale SKU is a single logical key, and every request routes to the same partition no matter how uniform the hash is. The fixes are application-level: split the logical key into N salted keys and merge on read, cache aggressively, or push the read to a fan-out service.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How would you partition a social graph for 1 billion users?"
+
+<details>
+<summary>Model answer</summary>
+
+Separate the two workloads. The user record partitions by `user_id` with a hash, giving uniform distribution and a single-partition lookup. The graph edges partition by the owning user, which makes "who does Alice follow" local but "who follows Alice" a scatter-gather. That asymmetry is the core of the design: either duplicate the edge in both directions, which doubles writes, or accept a fan-out read for the reverse direction. I would start with the owner-partitioned edge plus a materialized follower list for the celebrities who make the reverse query hot.
+
+</details>
+
+**What earns the point:** naming the asymmetry and choosing a side.
+
+### Q2. "A URL shortener takes 100K writes/s. How do you shard it?"
+
+<details>
+<summary>Model answer</summary>
+
+The key is the short code, and the access pattern is a point lookup, so hash partitioning on the code gives uniform distribution and a single-shard read. The harder problem is generating unique codes without coordination: a range allocator hands each node a block of IDs, or the code is a hash of the URL with a collision check. At 100K writes/s, the ID generator must not be a single global sequence; block allocation amortises the coordination to one call per block.
+
+</details>
+
+**What earns the point:** point-lookup access pattern plus a coordinated ID range.
+
+### Q3. "You see hot partitions in Cassandra. Diagnose and fix."
+
+<details>
+<summary>Model answer</summary>
+
+First confirm it is a key problem rather than a node problem: look at per-partition read and write rates, not just per-node CPU. If one partition is above roughly 3× the average for more than a minute, the key is skewed. For a hot write key, salt it into N sub-keys and merge on read. For a hot read key, add a cache in front of it. For a time-series key, add a time bucket to the partition key so the write spreads across periods.
+
+</details>
+
+**What earns the point:** per-partition metrics and the salt-or-cache fix.
+
+### Q4. "What does a scatter-gather cost?"
+
+<details>
+<summary>Model answer</summary>
+
+Latency is the slowest shard plus merge time, not the average, so the tail dominates. Cost is O(number of shards) in fan-out and in coordinator memory for the merge. With 20 shards at p99 20 ms each, the probability that at least one shard is at its p99 is `1 − 0.99^20 ≈ 18%`, so the query's p99 is effectively the shard's p99 almost one time in five. The fix is to reduce fan-out, precompute the aggregate, or accept a bounded staleness.
+
+</details>
+
+**What earns the point:** tail latency and the fan-out arithmetic.
+
+### Q5. "What is the one-way door in partitioning?"
+
+<details>
+<summary>Model answer</summary>
+
+The partition key. Changing it means rewriting and moving the data, and every query, index, and cache key is built around it. That is why the key is chosen from the access pattern and the cardinality, with the hot-key mitigation designed in from the start. Shard count is changeable with enough operational effort; the key is the decision that is expensive to reverse.
+
+</details>
+
+**What earns the point:** the key as the irreversible decision.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is range partitioning best for?</summary>
+
+Range scans, because contiguous keys live on the same or adjacent partitions.
+</details>
+
+<details>
+<summary>What is the weakness of range partitioning?</summary>
+
+Monotonic keys send every new write to the last partition.
+</details>
+
+<details>
+<summary>Why does modulo hashing fail on resizing?</summary>
+
+Changing the node count changes every remainder, so roughly all keys move.
+</details>
+
+<details>
+<summary>How many keys move when a node joins a consistent-hash ring?</summary>
+
+About K/N, the keys in the arc the new node takes over.
+</details>
+
+<details>
+<summary>What do virtual nodes fix?</summary>
+
+Uneven key-space shares and lumpy data movement, by giving each physical node many ring positions.
+</details>
+
+<details>
+<summary>What is a directory-based partition?</summary>
+
+A lookup service maps key to partition to node, at the cost of a hop and a dependency.
+</details>
+
+<details>
+<summary>What is write sharding?</summary>
+
+Splitting a hot logical key into N salted keys; writes spread, reads scatter-gather and merge.
+</details>
+
+<details>
+<summary>What is the detection rule for a hot partition?</summary>
+
+A partition above roughly 3× the average request rate for more than 60 seconds.
+</details>
+
+<details>
+<summary>What does a scatter-gather query cost?</summary>
+
+The slowest shard plus merge time, with fan-out proportional to the number of shards.
+</details>
+
+<details>
+<summary>What is the irreversible partitioning decision?</summary>
+
+The partition key.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What does 1B users at 10M per node need?
+2. What fraction of keys moves when the modulo changes from 4 to 5?
+3. How many keys move in consistent hashing?
+4. What is the hot-key fix?
+5. What dominates scatter-gather latency?
+
+<details>
+<summary>Answers</summary>
+
+1. 100 nodes. 2. About 80%. 3. About K/N. 4. Salted sub-keys and read-merge, or a cache. 5. The slowest shard.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product manager, without notes, why a celebrity's post can overload the database even though the data is evenly spread.
+
+<details>
+<summary>Model answer</summary>
+
+We spread data by a key, usually the user ID. That makes the average load even, but it does not split a single popular item. When a celebrity posts, millions of people read that one post, and every read carries the same key, so every read goes to the same machine. The rest of the cluster is idle while that one machine melts. We fix it by making copies of that one item under several keys and having the readers pick one, or by caching it at the edge so most reads never reach the database. The general lesson is that even distribution and even access are different things.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the five strategies
+- [ ] 2 — I can explain the modulo problem
+- [ ] 3 — I can size a cluster and pick a key
+- [ ] 4 — I can defend the hot-key mitigations
+- [ ] 5 — I can handle resharding and scatter-gather
+
+---
+
 ## FAANG Interview Application
 
 **Likely questions:**

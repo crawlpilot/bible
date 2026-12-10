@@ -318,6 +318,170 @@ A senior engineer says "we use Cassandra with QUORUM reads and writes." A princi
 
 ---
 
+## Checkpoint — The Topology Test
+
+<details>
+<summary>Why does asynchronous replication risk losing a committed write on failover?</summary>
+
+Because the primary acknowledges the commit before the replica has received it. If the primary fails and the replica is promoted, the write that was acknowledged but not replicated is gone. The user was told it succeeded. Synchronous replication closes that window at the cost of a round trip on every write.
+
+</details>
+
+<details>
+<summary>When is multi-leader replication worth the conflict problem?</summary>
+
+When writes must be accepted in more than one region and the product can merge concurrent updates: carts, collaborative documents, presence. It is not worth it for invariants that cannot merge, such as a balance or an inventory count, unless the conflict rule is a reservation or a CRDT that preserves the invariant.
+
+</details>
+
+<details>
+<summary>Why is read-your-writes a session guarantee rather than a system guarantee?</summary>
+
+Because it is about one user's causal chain, not about every reader seeing the latest value. The session carries the LSN of the user's last write, and the read waits only for a replica to reach that point. Other users' reads do not wait, which is what makes it cheap.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How do you choose a replication topology?"
+
+<details>
+<summary>Model answer</summary>
+
+Start from the write pattern and the conflict tolerance. A single writer with read scale-out gets single-leader replication. Writes in multiple regions with mergeable data get multi-leader or leaderless. Invariants that cannot merge need a single writer per key, or a consensus-backed store. Then price the lag: what does a stale read look like to the user, and what is the failover loss window?
+
+</details>
+
+**What earns the point:** the write pattern and the conflict rule, not a product name.
+
+### Q2. "A replica is 30 seconds behind. What does the user see?"
+
+<details>
+<summary>Model answer</summary>
+
+A read serves data from 30 seconds ago: an order that does not appear, a profile change that did not save, a balance that is stale. Writes still work if they go to the primary. The fix depends on the read: read-your-writes via an LSN token for the user's own writes, a bounded-staleness read for critical screens, or routing that read to the primary.
+
+</details>
+
+**What earns the point:** the concrete user symptom and the token.
+
+### Q3. "Why is leaderless replication with R + W > N not automatically consistent?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the overlap guarantees intersection, not freshness. The coordinator must pick the newest version deterministically, the quorum must be strict over the same owners, and no hint can be pending. With sloppy quorum or last-write-wins, the read can intersect the write set and still return an older value.
+
+</details>
+
+**What earns the point:** the three preconditions.
+
+### Q4. "What happens during a failover with synchronous replication?"
+
+<details>
+<summary>Model answer</summary>
+
+The primary waits for the synchronous standby to acknowledge before committing. If the standby is unreachable, writes block or fail, depending on the configuration. On failover, the standby is promoted and has every acknowledged write, so there is no data loss — but there is a write outage for the duration of the failover, and the old primary must be fenced to prevent split brain.
+
+</details>
+
+**What earns the point:** the availability cost and fencing.
+
+### Q5. "How does Kafka's ISR relate to quorum replication?"
+
+<details>
+<summary>Model answer</summary>
+
+Kafka uses a leader with an in-sync replica set. `acks=all` with `min.insync.replicas=2` means the leader waits until the record is on a quorum of in-sync replicas. It is quorum-like for durability, but it is leader-based and the ISR can shrink, so the effective quorum depends on the configuration and the broker health.
+
+</details>
+
+**What earns the point:** the leader-based detail and the ISR shrink.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is single-leader replication?</summary>
+
+One node accepts writes and propagates them to replicas; reads can be served by any replica but may be stale.
+</details>
+
+<details>
+<summary>What is the main risk of asynchronous replication?</summary>
+
+Losing acknowledged writes on failover, because the primary committed before the replica received them.
+</details>
+
+<details>
+<summary>What is multi-leader replication for?</summary>
+
+Accepting writes in more than one region when concurrent updates can be merged.
+</details>
+
+<details>
+<summary>What is leaderless replication?</summary>
+
+Clients write to and read from multiple replicas; consistency depends on R + W > N and the conflict rule.
+</details>
+
+<details>
+<summary>What does R + W > N guarantee?</summary>
+
+That the read set and write set intersect, given strict quorums, the same owners, and a deterministic version order.
+</details>
+
+<details>
+<summary>What is replication lag?</summary>
+
+The delay between a write on the leader and its application on a replica; it causes stale reads.
+</details>
+
+<details>
+<summary>What is the fix for read-your-writes with lag?</summary>
+
+A session token carrying the write's LSN, so the read waits until a replica has caught up.
+</details>
+
+<details>
+<summary>What is split brain?</summary>
+
+Two nodes believing they are the leader and accepting writes, usually after a partition or a missed failure detection.
+</details>
+
+<details>
+<summary>What does Kafka's min.insync.replicas control?</summary>
+
+The minimum number of in-sync replicas that must acknowledge a write when acks=all.
+</details>
+
+<details>
+<summary>When does multi-leader replication lose data?</summary>
+
+When concurrent writes are resolved by last-write-wins and one write is silently discarded.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What is lost on failover with async replication?
+2. What does R + W > N require to be meaningful?
+3. What is the read-your-writes fix?
+4. What does acks=all with min.insync.replicas=2 guarantee?
+
+<details>
+<summary>Answers</summary>
+
+1. Acknowledged writes that had not reached the replica. 2. Strict quorums, the same owners, and a deterministic version order. 3. A session token or LSN wait. 4. The write is on a quorum of in-sync replicas.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [consistency-models.md](./consistency-models.md) — CAP theorem and PACELC; which consistency guarantees each replication topology provides

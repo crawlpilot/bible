@@ -416,6 +416,170 @@ MySQL equivalent: `GET_LOCK('job_name', timeout)` / `RELEASE_LOCK('job_name')`.
 
 ---
 
+## Checkpoint — The Pessimistic Test
+
+<details>
+<summary>Why must a pessimistic transaction be short?</summary>
+
+Because the lock is held for the whole transaction, and every other writer on that row waits. The hold time includes every statement, every network call, and every retry inside the transaction. A long transaction turns a row lock into a queue and a connection into a scarce resource.
+
+</details>
+
+<details>
+<summary>What is `SKIP LOCKED` for?</summary>
+
+For job queues and batch workers: a worker selects a row `FOR UPDATE SKIP LOCKED`, so it takes the next unlocked row instead of waiting behind another worker. It turns a table into a queue without a separate broker. It is not appropriate for a read that must see a consistent snapshot.
+
+</details>
+
+<details>
+<summary>How do you prevent deadlocks?</summary>
+
+Establish a global lock order and follow it in every transaction; keep transactions short; use a lock timeout so a deadlock surfaces as an error rather than a hang; and prefer a single-row update over multi-row locking where possible. The database detects deadlocks and aborts one transaction, but the application must retry it.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "When is pessimistic locking better than optimistic?"
+
+<details>
+<summary>Model answer</summary>
+
+When contention is high and the work between the read and the write is expensive: a seat reservation, a job queue, a transfer that checks a balance and writes a ledger. The retry cost in optimistic locking is the whole operation, while the wait in pessimistic locking is bounded by the lock hold time. If the hold time is short and the conflict rate is high, pessimistic is cheaper.
+
+</details>
+
+**What earns the point:** contention and the cost of a retry.
+
+### Q2. "What is the difference between `FOR UPDATE` and `FOR SHARE`?"
+
+<details>
+<summary>Model answer</summary>
+
+`FOR UPDATE` takes an exclusive lock, so other writers and share-lockers wait. `FOR SHARE` takes a shared lock, so other readers can proceed but writers wait. Use `FOR SHARE` when you need the row to stay unchanged while you read related data, and `FOR UPDATE` when you are about to write it.
+
+</details>
+
+**What earns the point:** the compatibility matrix and the intent.
+
+### Q3. "How does a deadlock happen, and what does the database do?"
+
+<details>
+<summary>Model answer</summary>
+
+Two transactions acquire locks in opposite order: T1 locks A then waits for B, T2 locks B then waits for A. The database detects the cycle and aborts one transaction with a deadlock error. The application must retry the aborted one. Prevention is a consistent lock order and short transactions; detection is the safety net, not the strategy.
+
+</details>
+
+**What earns the point:** the cycle and the retry.
+
+### Q4. "Why is `SELECT FOR UPDATE` followed by an HTTP call dangerous?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the lock is held for the duration of the call, which can be hundreds of milliseconds or seconds. Every other writer waits, the connection is held, and a timeout leaves the transaction open until it is rolled back. Move the call outside the transaction, or use a reservation/outbox pattern so the lock covers only database work.
+
+</details>
+
+**What earns the point:** hold time and the connection.
+
+### Q5. "What is an advisory lock?"
+
+<details>
+<summary>Model answer</summary>
+
+A lock the database provides as a named resource, not tied to a row. It is useful for coordinating a singleton task, such as a migration or a leader handoff, without locking data. It is session- or transaction-scoped, and it is not a substitute for row-level integrity; it is a coordination primitive.
+
+</details>
+
+**What earns the point:** the use case and the scope.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What does `SELECT ... FOR UPDATE` do?</summary>
+
+Takes an exclusive row lock for the transaction, blocking other writers and share-lockers.
+</details>
+
+<details>
+<summary>What is the difference between shared and exclusive locks?</summary>
+
+Shared locks allow other readers but block writers; exclusive locks block both readers and writers.
+</details>
+
+<details>
+<summary>What is `SKIP LOCKED` for?</summary>
+
+Job queues and batch workers: take the next unlocked row instead of waiting.
+</details>
+
+<details>
+<summary>What causes a deadlock?</summary>
+
+Two transactions acquiring locks in opposite order, forming a wait cycle.
+</details>
+
+<details>
+<summary>How does the database handle a deadlock?</summary>
+
+It detects the cycle and aborts one transaction; the application retries it.
+</details>
+
+<details>
+<summary>What is lock ordering?</summary>
+
+A global rule that every transaction acquires locks in the same order, preventing cycles.
+</details>
+
+<details>
+<summary>Why keep pessimistic transactions short?</summary>
+
+The lock and the connection are held for the whole transaction; long holds create queues.
+</details>
+
+<details>
+<summary>What is an advisory lock?</summary>
+
+A named lock not tied to a row, used to coordinate singleton tasks.
+</details>
+
+<details>
+<summary>What is a lock timeout for?</summary>
+
+Surfacing a deadlock or contention as an error instead of an indefinite hang.
+</details>
+
+<details>
+<summary>When is pessimistic locking a poor fit?</summary>
+
+When hold times are long, contention is low, or the work includes network calls.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What lock does `FOR UPDATE` take?
+2. What is `SKIP LOCKED` for?
+3. What causes a deadlock?
+4. What does the database do about it?
+
+<details>
+<summary>Answers</summary>
+
+1. An exclusive row lock. 2. Job queues and batch workers. 3. Opposite lock order forming a cycle. 4. It aborts one transaction; the application retries.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [optimistic-locking.md](./optimistic-locking.md) — version-based conflict detection; when to prefer optimistic

@@ -244,6 +244,187 @@ Microservices that are independently deployed but tightly coupled at the data or
 
 ---
 
+## Checkpoint — The Decomposition Test
+
+<details>
+<summary>The order service reads the payments table directly so order confirmation avoids a distributed transaction. Is that a defensible boundary?</summary>
+
+No. A microservice must never span two Bounded Contexts, and a shared table is the strongest possible span: both teams now own one schema, so every migration becomes a joint release. If the operation genuinely needs one transaction, that is evidence the boundary is wrong, not evidence for the join.
+
+Either the invariant belongs to one Aggregate and the rest is eventual, or the two contexts are one context and should be merged. Distributing the monolith's coupling across a network does not remove it.
+
+</details>
+
+<details>
+<summary>Authorisation and settlement are separate services inside Payments, they deploy together every day, and both carry their own copy of the Payment class. What do you do?</summary>
+
+Two merge triggers fire at once: they always deploy together, and they share a model, which is a Shared Kernel. The 1:many split needs a live justification, either a throughput gap of an order of magnitude or a genuinely different deployment cadence. Without one, merge into a single context-aligned service and let one team own it. If authorisation later needs its own scaling policy for a 10k TPS peak, split again then, with an explicit contract instead of a copied class.
+
+</details>
+
+<details>
+<summary>You want six loosely coupled services, but you have three teams and each one currently spans two contexts. What is the first move?</summary>
+
+Move the teams, not the services. The Inverse Conway Manoeuvre is explicit: identify the contexts, assign one stream-aligned team per Core Domain context, and the interfaces will follow the Context Map. Adding services to a team that still spans two contexts produces a distributed monolith, which is independently deployed but must ship in a fixed order. The sequencing cost is real: a mid-quarter reorg slows delivery, so contain today's coupling with an Anti-Corruption Layer and async events while the boundaries move.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How many microservices should we have?"
+
+<details>
+<summary>Model answer</summary>
+
+One per Bounded Context to start, because the context is the semantic unit and the service is a deployment choice. Split inside a context only for a divergent deployment cadence or a scaling gap of an order of magnitude, as Payments does between authorisation and settlement. Ten services with clear boundaries beat a hundred with overlapping responsibilities. The number is an output of the boundary work, never a target.
+
+</details>
+
+**What earns the point:** refusing to give a number, then giving the rule and the split triggers.
+
+### Q2. "Order placement needs inventory data to decide whether to reject. Event or synchronous call?"
+
+<details>
+<summary>Model answer</summary>
+
+A synchronous call when the decision cannot be made without the answer, and accept the temporal coupling that comes with it: inventory availability becomes part of order placement's availability. Events when a read model can be built ahead of the decision and a short lag is tolerable, which keeps the contexts decoupled but adds failure handling. A join across the two databases is not on the list. Choose per decision, not per integration.
+
+</details>
+
+**What earns the point:** naming the coupling cost of each option.
+
+### Q3. "How would you detect a distributed monolith in production?"
+
+<details>
+<summary>Model answer</summary>
+
+Deploys need a fixed order, a change to one service forces a change in another, and one feature touches four services and three teams. A shared class definition or a shared table is the usual root cause, which means the boundaries were drawn after the decomposition. The fix is boundary work plus an Anti-Corruption Layer and async events, not a faster release train.
+
+</details>
+
+**What earns the point:** the release-coupling signal and the root cause behind it.
+
+### Q4. "Platform wants to own the payments database so backups are standardised. Your answer?"
+
+<details>
+<summary>Model answer</summary>
+
+No, because one context owns its data, and platform ownership of the schema destroys the boundary. Platform can own the backup tooling, the retention policy, and the restore runbook, since those are generic capability. Standardise the mechanism, never the access path or the model. The test is simple: can the Payments team change a column without the platform team's approval?
+
+</details>
+
+**What earns the point:** separating tool ownership from data ownership.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is the fundamental rule linking Bounded Contexts and microservices?</summary>
+
+A microservice must never span two Bounded Contexts. One context can be one service or many.
+</details>
+
+<details>
+<summary>Can one Bounded Context be split into several services?</summary>
+
+Yes. The context is the semantic unit; splitting inside it is a deployment and scaling decision.
+</details>
+
+<details>
+<summary>Which scaling signal justifies a split inside a context?</summary>
+
+Requirements that differ by an order of magnitude. Payments scales to 10k TPS for Black Friday while Catalogue scales for search load.
+</details>
+
+<details>
+<summary>Which cadence signal justifies a split inside a context?</summary>
+
+Deployment cadence diverging significantly. Payments deploys 4 times per day while Reporting deploys weekly.
+</details>
+
+<details>
+<summary>What does it mean when two services always deploy together?</summary>
+
+They are probably one context masquerading as two. Merge them.
+</details>
+
+<details>
+<summary>What does a shared model across two services signal?</summary>
+
+A Shared Kernel, which is an anti-pattern here. Merge and redraw the boundary correctly.
+</details>
+
+<details>
+<summary>State Conway's Law.</summary>
+
+An organisation that designs a system produces a design whose structure is a copy of its communication structure. Melvin Conway, 1968.
+</details>
+
+<details>
+<summary>What are the four steps of the Inverse Conway Manoeuvre?</summary>
+
+Identify the desired contexts, assign one stream-aligned team per Core Domain context, let the teams build interfaces that match the Context Map, and let the architecture emerge from that alignment.
+</details>
+
+<details>
+<summary>Which cross-context data paths are allowed?</summary>
+
+Async domain events for eventual consistency, a synchronous API call when consistency is required, and a read model for reporting. Never a shared database.
+</details>
+
+<details>
+<summary>What is the root cause of a distributed monolith?</summary>
+
+Bounded Context boundaries were not drawn before microservice decomposition. The monolith's coupling was distributed across the network rather than removed.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. Can one microservice own two Bounded Contexts?
+2. Which two conditions justify splitting inside a context?
+3. Which merge signal involves identical class definitions?
+4. What does Conway's Law predict about teams and architecture?
+5. What is the forbidden cross-context data path?
+
+<details>
+<summary>Answers</summary>
+
+1. No, never; the context is the semantic unit and a service that spans two owns two vocabularies and two charters. 2. A deployment cadence that diverges significantly, and scaling requirements that differ by an order of magnitude. 3. A shared model, the Shared Kernel anti-pattern, which means the two services were one concept split by technology. 4. That the architecture will copy the organisation's communication structure, which is why team structure is an architecture decision. 5. A shared database; use async events, or a synchronous API when consistency is required.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a product director why merging two services is not a step backwards.
+
+<details>
+<summary>Model answer</summary>
+
+A merge is a boundary correction, not a retreat from microservices. When two services always deploy together and share a model, they are one context wearing two names, and the split buys coordination cost without independent scalability. The reference case is Payments scaling to 10k TPS for Black Friday while Reporting deploys weekly; if neither a cadence gap nor a scaling gap exists, the split has no job to do. Merging returns one deployment to one team and removes the ordering constraint that turns two services into a distributed monolith.
+
+The cost is that a future scaling need will force a new split, which is a bounded migration once the boundary is understood.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the context-to-service mapping
+- [ ] 2 — I can explain when to split and when to merge
+- [ ] 3 — I can draw a Context Map and derive team boundaries from it
+- [ ] 4 — I can defend data ownership against a shared-database proposal
+- [ ] 5 — I can run an Inverse Conway Manoeuvre and sequence the reorg
+
+---
+
 ## FAANG Interview Points
 
 **"How many microservices should we have?"**: Start with one service per Bounded Context. Context boundaries come from Event Storming — where language diverges, a boundary exists. Within a context, split for independent scaling or distinct deployment cadence. The number isn't a target: 10 services with clear boundaries is better than 100 with overlapping responsibilities. The right number is "one per team-ownable, cognitively-manageable, independently-deployable domain boundary."

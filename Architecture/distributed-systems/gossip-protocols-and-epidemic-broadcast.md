@@ -226,6 +226,204 @@ If a non-tree neighbor doesn't receive the full message within a timeout, it sen
 
 ---
 
+## Checkpoint — The Gossip Test
+
+<details>
+<summary>Why does gossip converge in O(log N) rounds?</summary>
+
+Because each informed node contacts k others per round, so the informed population grows roughly geometrically — the same shape as an epidemic. After r rounds the expected fraction uninformed is about `(1 − 1/N)^(k·r)`, which reaches a small constant when `r` is proportional to `log N`. That is also why a larger cluster costs only a few more rounds, not proportionally more time.
+
+</details>
+
+<details>
+<summary>Why is push-pull better than push alone?</summary>
+
+Push spreads fast early but keeps sending redundant full messages as most nodes already have the update. Pull is cheap at the tail because a node only fetches what it lacks, but slow to start because nothing is pushed. Push-pull exchanges digests and then sends only the differences in both directions, so it gets the exponential start and the efficient finish.
+
+</details>
+
+<details>
+<summary>Why can gossip not be used for leader election?</summary>
+
+Because two nodes can hold different membership views at the same instant, and the protocol has no quorum. If a leader is elected on a view that is missing half the cluster, another leader can be elected on a different view, and nothing prevents both from acting. Leader election needs the overlap guarantee of consensus, which is why etcd and ZooKeeper use Raft or ZAB, not gossip.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does Cassandra know a node joined or left?"
+
+<details>
+<summary>Model answer</summary>
+
+Membership is gossiped. Each node periodically exchanges heartbeat state with a few peers, and state changes — joining, leaving, suspected, removed — are piggybacked on those messages. Version numbers ensure a node only accepts newer state. The view is eventually consistent: two nodes can briefly disagree, and the coordinator re-routes around a node it believes is down.
+
+</details>
+
+**What earns the point:** piggybacking, versions, and eventual agreement.
+
+### Q2. "Design a broadcast to 10,000 services."
+
+<details>
+<summary>Model answer</summary>
+
+A central fan-out would need 10,000 connections and would fail as a unit. Gossip with a fanout of 3–5 and a one-second period converges in roughly `log₂(10,000) ≈ 14` rounds, so about 14 seconds to full coverage, with no single point of failure. I would use push-pull so the tail is cheap, and add a version number so stale updates are ignored. If the update is a security policy that must apply everywhere before it is trusted, gossip is the wrong tool; that needs a pull-with-verification path.
+
+</details>
+
+**What earns the point:** the round arithmetic and the consistency caveat.
+
+### Q3. "What is anti-entropy, and why Merkle trees?"
+
+<details>
+<summary>Model answer</summary>
+
+Anti-entropy is the background repair that compares replica state and syncs differences, so a missed gossip message does not become permanent divergence. Merkle trees make the comparison cheap: hash the rows, hash the subtrees, compare roots, and descend only where the hashes differ. A full comparison of a large token range becomes a logarithmic walk to the differing rows.
+
+</details>
+
+**What earns the point:** the repair role and the pruning.
+
+### Q4. "What are gossip's failure modes?"
+
+<details>
+<summary>Model answer</summary>
+
+Message amplification, because every update goes to k peers for several rounds. Slow convergence at the tail, where the last nodes wait for a random selection to reach them. False suspicion under jitter, mitigated by indirect probing and a phi threshold. And no causality guarantee, so updates can arrive out of order unless they carry version vectors.
+
+</details>
+
+**What earns the point:** four distinct failure modes with mitigations.
+
+### Q5. "When would you choose consensus over gossip?"
+
+<details>
+<summary>Model answer</summary>
+
+When the data must be single-valued and immediately agreed: locks, leader election, configuration that must not diverge, and any write with an invariant. Gossip is for state where a temporary disagreement is safe: membership, health, topology, read-mostly metadata, and approximate aggregates. The test is what happens if two nodes act on different views — if the answer is corruption, use consensus.
+
+</details>
+
+**What earns the point:** the divergence test.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is the convergence bound for gossip?</summary>
+
+O(log N) rounds, because the informed population grows geometrically.
+</details>
+
+<details>
+<summary>What does the SIR model map to?</summary>
+
+Susceptible, infected, and removed nodes; removed nodes stop spreading after a fanout lifetime.
+</details>
+
+<details>
+<summary>What is fanout?</summary>
+
+The number of peers each informed node contacts per round, typically 3–5.
+</details>
+
+<details>
+<summary>What is the weakness of push gossip?</summary>
+
+Redundant messages near convergence and a slow tail.
+</details>
+
+<details>
+<summary>What is the weakness of pull gossip?</summary>
+
+Slow early propagation, because nodes must poll for updates.
+</details>
+
+<details>
+<summary>What does push-pull exchange?</summary>
+
+State digests, then the differences each side is missing.
+</details>
+
+<details>
+<summary>What does SWIM piggyback on probes?</summary>
+
+Membership updates, so dissemination needs no extra messages.
+</details>
+
+<details>
+<summary>What does a Merkle tree let anti-entropy skip?</summary>
+
+Subtrees whose hashes match, so only divergent ranges are compared.
+</details>
+
+<details>
+<summary>What is the Cassandra repair mode that only compares recent writes?</summary>
+
+Incremental repair, using repaired-at metadata.
+</details>
+
+<details>
+<summary>What is Consul memberlist's suspicion timeout?</summary>
+
+`max(4 ms × log(N+1), 0.5 s)` before declaring a suspect dead.
+</details>
+
+<details>
+<summary>When is gossip unsuitable?</summary>
+
+Locks, leader election, and any data where two views would cause corruption.
+</details>
+
+<details>
+<summary>What limits gossip bandwidth?</summary>
+
+Fanout times rounds times message size; digest exchange and limiting gossip to metadata contain it.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. How many rounds for 1,024 nodes?
+2. What is the fanout range?
+3. What does SWIM piggyback?
+4. What does a Merkle tree compare first?
+5. What must never use gossip?
+
+<details>
+<summary>Answers</summary>
+
+1. About 10 rounds. 2. Typically 3–5. 3. Membership state changes. 4. The root hashes. 5. Locks and leader election.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a new engineer, without notes, why the cluster can tolerate a node with an out-of-date membership view but cannot tolerate two leaders.
+
+<details>
+<summary>Model answer</summary>
+
+Membership is a description of the world, and being briefly wrong about it is survivable: if a node thinks a peer is still alive, the request fails and the coordinator retries elsewhere. The system self-corrects on the next gossip round. Leadership is different because it grants permission to act. If two nodes both believe they are the only leader, both accept writes, and the writes conflict, there is no next round that fixes it — the data is already wrong. So gossip is fine for information that is safe to act on optimistically, and consensus is required for permission that must be exclusive.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the gossip variants
+- [ ] 2 — I can explain the O(log N) convergence
+- [ ] 3 — I can choose push, pull, or push-pull
+- [ ] 4 — I can defend the eventual-consistency limit
+- [ ] 5 — I can choose gossip versus consensus
+
+---
+
 ## FAANG Interview Application
 
 **When you'll be asked about this:**

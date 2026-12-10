@@ -333,6 +333,204 @@ Byzantine faults are more severe than crash-stop: the failing node sends incorre
 
 ---
 
+## Checkpoint — The Detection Test
+
+<details>
+<summary>Why is failure detection probabilistic rather than exact?</summary>
+
+Because a slow node and a dead node are indistinguishable from the outside: both fail to answer within the timeout. FLP shows no deterministic algorithm can solve consensus in an asynchronous system with even one failure, so every detector must guess. The design question is which error you prefer — a false positive that triggers an unnecessary failover, or a false negative that leaves traffic on a dead node.
+
+</details>
+
+<details>
+<summary>Why does the phi accrual detector reduce false positives?</summary>
+
+Because it models the heartbeat inter-arrival distribution instead of comparing against one fixed deadline. A pause that is unusual but within the historical tail raises phi slightly and recovers when the next heartbeat arrives; a genuine failure keeps phi climbing without bound. The output is a continuous suspicion level, so "suspected" and "declared dead" can be separate thresholds with different actions.
+
+</details>
+
+<details>
+<summary>What does quorum enforcement actually prevent?</summary>
+
+It prevents the minority side of a partition from committing writes. Two nodes out of five cannot elect a leader or acknowledge a write, so they stop serving instead of diverging. That is why Raft and Paxos do not need STONITH: the storage layer's quorum check is the fence. Systems without quorum enforcement need fencing tokens or a power fence, because a heartbeat timeout alone cannot stop a zombie leader.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does Cassandra detect a failed node?"
+
+<details>
+<summary>Model answer</summary>
+
+Phi accrual over gossip heartbeats, with `phi_convict_threshold` at 8 by default. Each node tracks the inter-arrival distribution for its peers and computes a suspicion level; crossing the threshold marks the peer down, and the state spreads by gossip. Detection takes seconds, and the threshold is the tuning knob: raise it for jittery networks, lower it for faster detection with more false positives.
+
+</details>
+
+**What earns the point:** the distribution model and the tunable threshold.
+
+### Q2. "What is split-brain and how do you prevent it?"
+
+<details>
+<summary>Model answer</summary>
+
+Two nodes both believe they are leader and accept writes, usually after a partition or a missed failure detection. Quorum-based consensus prevents it structurally: only the majority side can commit. Where quorum is unavailable — shared storage, custom failover scripts — the protection is fencing: a monotonic token issued with leadership, checked by the resource, so the stale leader's writes are rejected. STONITH is the blunt version, powering off the old node before promoting the new one.
+
+</details>
+
+**What earns the point:** quorum as the structural fix, fencing as the fallback.
+
+### Q3. "Your service is in a retry storm. What do you do first?"
+
+<details>
+<summary>Model answer</summary>
+
+Stop the amplification before diagnosing. Disable or cap retries, shed load at the edge, and reduce concurrency so the dependency can recover. Then add backoff with jitter and a circuit breaker so the retry rate is bounded by the success rate, not by the failure rate. The root cause matters, but the system will not survive long enough to be diagnosed while the retries are doubling the load.
+
+</details>
+
+**What earns the point:** breaking the feedback loop first.
+
+### Q4. "Walk me through leader failure in a Raft cluster."
+
+<details>
+<summary>Model answer</summary>
+
+Followers expect heartbeats within the election timeout, randomised at 150–300 ms. When they stop, a follower increments its term, becomes a candidate, and requests votes. A candidate needs a majority; the winner sends heartbeats and the others revert to followers. Committed entries are safe because a candidate must have an up-to-date log to win. The cost is an unavailability window of roughly one election timeout plus the vote round trip.
+
+</details>
+
+**What earns the point:** the timeout, the majority, and the log condition.
+
+### Q5. "How does a node recover after a long outage?"
+
+<details>
+<summary>Model answer</summary>
+
+It replays its write-ahead log from the last checkpoint, re-applies committed transactions, and rolls back incomplete ones. If it is a Raft follower that fell behind the compacted log, the leader sends a snapshot and then the entries after it. The snapshot bounds recovery time, because replaying the entire history would grow without limit. The recovery must also be idempotent, since a crash during recovery can replay the same entries again.
+
+</details>
+
+**What earns the point:** checkpoint plus log, snapshot for the far-behind case, idempotent replay.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What are the three properties of a failure detector?</summary>
+
+Completeness, accuracy, and detection time; the first two cannot both be perfect in an asynchronous system.
+</details>
+
+<details>
+<summary>What does FLP say?</summary>
+
+No deterministic algorithm solves consensus in an asynchronous system with even one process failure.
+</details>
+
+<details>
+<summary>What does phi measure?</summary>
+
+A suspicion level derived from the probability that a heartbeat is later than the observed inter-arrival distribution.
+</details>
+
+<details>
+<summary>What is Cassandra's default phi threshold?</summary>
+
+8, which is treated as practical certainty of failure.
+</details>
+
+<details>
+<summary>What does SWIM add to direct probing?</summary>
+
+Indirect probing through k peers, so a single bad path is not mistaken for a dead node.
+</details>
+
+<details>
+<summary>How does SWIM disseminate membership changes?</summary>
+
+Infection-style gossip piggybacked on probe messages, converging in O(log N) rounds.
+</details>
+
+<details>
+<summary>What causes split-brain?</summary>
+
+A partition plus a failover mechanism without quorum enforcement or fencing.
+</details>
+
+<details>
+<summary>What is a fencing token?</summary>
+
+A monotonic number issued with leadership; the resource rejects writes with a lower token.
+</details>
+
+<details>
+<summary>What is STONITH?</summary>
+
+Forcibly powering off the suspected old leader before promoting a new one, used with shared storage.
+</details>
+
+<details>
+<summary>What is a bulkhead?</summary>
+
+Isolating pools per dependency so one slow service cannot consume every thread or connection.
+</details>
+
+<details>
+<summary>What bounds recovery time after a long outage?</summary>
+
+A snapshot plus replay of the log entries since it, rather than the full history.
+</details>
+
+<details>
+<summary>How many nodes tolerate f Byzantine faults?</summary>
+
+3f + 1, versus 2f + 1 for crash-stop faults.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What are the two error types in failure detection?
+2. What does phi = 8 mean?
+3. Why does SWIM probe indirectly?
+4. What prevents split-brain in Raft?
+5. What breaks a retry storm?
+
+<details>
+<summary>Answers</summary>
+
+1. False positives (a live node declared dead) and false negatives (a dead node left in rotation). 2. Practical certainty that the node is dead. 3. To distinguish a dead node from a bad network path. 4. Quorum enforcement: only a majority can commit. 5. Capping retries, shedding load, and adding backoff with jitter and a circuit breaker.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to an on-call engineer, without notes, why shortening a timeout is not a free way to detect failures faster.
+
+<details>
+<summary>Model answer</summary>
+
+A timeout is a guess, and shortening it makes the guess more aggressive. Under load, healthy nodes pause — garbage collection, a slow disk, a busy CPU — for longer than the new timeout. The detector declares them dead, traffic moves to the remaining nodes, they get busier and pause longer, and the failure spreads. So a shorter timeout buys detection speed at the cost of false positives, and false positives under load are exactly when you can least afford them. The better path is an adaptive detector that learns the normal heartbeat distribution and separates "suspected" from "removed", plus a fencing mechanism so that a wrong guess cannot corrupt data.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the detectors
+- [ ] 2 — I can explain the false-positive trade
+- [ ] 3 — I can size timeouts for a system
+- [ ] 4 — I can defend split-brain prevention
+- [ ] 5 — I can handle cascading failure and recovery
+
+---
+
 ## FAANG Interview Application
 
 **When you'll be asked about this:**

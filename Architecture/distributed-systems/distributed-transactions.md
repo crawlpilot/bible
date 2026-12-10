@@ -354,6 +354,170 @@ A senior engineer says "use SAGA for microservices transactions." A principal en
 
 ---
 
+## Checkpoint — The Transaction Test
+
+<details>
+<summary>Why is two-phase commit blocking?</summary>
+
+Because after the coordinator sends `prepare`, every participant holds locks and waits for the decision. If the coordinator crashes after some participants prepared, they cannot commit or abort unilaterally — they must wait for the coordinator to recover. The window is bounded by the coordinator's recovery time, and during it the participants hold locks and resources.
+
+</details>
+
+<details>
+<summary>Why is a saga not atomic in the isolation sense?</summary>
+
+Because intermediate states are visible. A saga commits each local transaction, so another reader can see the debit before the credit, or the reservation before the payment. Compensation restores the final state, but it does not hide the intermediate one. That is why sagas need semantic locks, reservations, or a status field that marks the workflow as pending.
+
+</details>
+
+<details>
+<summary>What does the outbox pattern guarantee?</summary>
+
+That the database change and the event publication are decided together. The event is written to an outbox table in the same transaction as the business change; a relay publishes it and marks it sent. If the relay crashes, it retries; if the publish succeeds and the mark fails, the duplicate is handled by the consumer's idempotency key.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "Why not use 2PC for every cross-service write?"
+
+<details>
+<summary>Model answer</summary>
+
+Because it couples availability and latency. Every participant must hold locks until the coordinator decides, the coordinator is a availability dependency, and a coordinator failure blocks participants. At microservice scale, the participant set is large and the failure modes multiply. I use 2PC only when the participants are few, the transaction is short, and the coordinator is highly available — often inside one database, not across services.
+
+</details>
+
+**What earns the point:** blocking, availability, and the narrow use case.
+
+### Q2. "How does a saga differ from 2PC?"
+
+<details>
+<summary>Model answer</summary>
+
+2PC is a single atomic commit with locks and a coordinator; a saga is a sequence of local transactions with compensating actions. A saga has no isolation, so intermediate states are visible, and its compensation may fail or be non-idempotent. In exchange, it does not hold locks across services and it tolerates long-running workflows and human steps.
+
+</details>
+
+**What earns the point:** compensation versus rollback, and the isolation gap.
+
+### Q3. "What problem does the outbox solve?"
+
+<details>
+<summary>Model answer</summary>
+
+The dual-write problem: writing to the database and publishing to a broker are two separate systems, and one can succeed while the other fails. The outbox puts the event in the same transaction as the business change, so the decision is atomic; a relay publishes it later. The cost is a relay, a table, and at-least-once delivery that the consumer must deduplicate.
+
+</details>
+
+**What earns the point:** dual-write and at-least-once.
+
+### Q4. "Why can't every system use Spanner's approach?"
+
+<details>
+<summary>Model answer</summary>
+
+Because it requires tightly bounded clock uncertainty, which requires GPS and atomic clocks in every region, and a commit-wait that adds latency. Most systems do not have TrueTime, and the cost of building it is only justified at global scale with strong consistency requirements. CockroachDB approximates it with hybrid clocks and serializable isolation, with a different latency profile.
+
+</details>
+
+**What earns the point:** TrueTime and the commit-wait cost.
+
+### Q5. "How do you recover a saga stuck in `pending` for two hours?"
+
+<details>
+<summary>Model answer</summary>
+
+First find out which step it is on and whether that step is still running. Then apply the workflow's policy: retry the step if it is idempotent, compensate backward if the deadline has passed, or forward-recover if the remaining steps can complete. The key is that the policy is written down and the saga state is durable; a stuck saga with no owner is an incident, not a background job.
+
+</details>
+
+**What earns the point:** durable state, a policy, and an owner.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What is 2PC?</summary>
+
+A coordinator asks participants to prepare, then commits or aborts; participants hold locks until the decision.
+</details>
+
+<details>
+<summary>Why is 2PC blocking?</summary>
+
+Participants that prepared cannot decide alone if the coordinator fails, so they wait while holding locks.
+</details>
+
+<details>
+<summary>What is a saga?</summary>
+
+A sequence of local transactions with compensating actions for rollback, without distributed locks.
+</details>
+
+<details>
+<summary>What does a saga lack compared to 2PC?</summary>
+
+Isolation. Intermediate states are visible to other readers.
+</details>
+
+<details>
+<summary>What is a compensating action?</summary>
+
+A business operation that undoes the effect of a completed step, such as a refund or a release.
+</details>
+
+<details>
+<summary>What is the outbox pattern?</summary>
+
+Writing the event to a table in the same transaction as the business change, then publishing it asynchronously.
+</details>
+
+<details>
+<summary>What is the dual-write problem?</summary>
+
+Two systems — a database and a broker — can diverge when one write succeeds and the other fails.
+</details>
+
+<details>
+<summary>What does Spanner use for external consistency?</summary>
+
+TrueTime, a bounded-uncertainty clock, plus commit-wait.
+</details>
+
+<details>
+<summary>What is forward recovery?</summary>
+
+Completing the remaining saga steps instead of compensating, when the workflow can still succeed.
+</details>
+
+<details>
+<summary>What makes a saga recoverable?</summary>
+
+Durable state per step, an idempotent step, and a written policy for timeout and compensation.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. Why is 2PC blocking?
+2. What does a saga use instead of rollback?
+3. What problem does the outbox solve?
+4. What does Spanner add to make it work?
+
+<details>
+<summary>Answers</summary>
+
+1. Participants hold locks and wait for the coordinator. 2. Compensating actions. 3. The dual-write problem between a database and a broker. 4. TrueTime plus commit-wait.
+
+</details>
+
+---
+
 ## Cross-References
 
 - [consistency-models.md](./consistency-models.md) — ACID vs BASE; isolation levels that 2PC and SAGA are designed to achieve

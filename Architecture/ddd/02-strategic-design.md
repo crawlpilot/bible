@@ -226,3 +226,182 @@ Bounded Contexts are the primary DDD tool for reducing cognitive load on enginee
 **"Your team is building a large e-commerce platform. How would you decompose it into services?"**: Start with Event Storming to discover domain events across the timeline. Identify where language diverges — that signals a Bounded Context boundary. Classify subdomains: Recommendations and Pricing are Core (build, full DDD); Notifications and Reporting are Supporting (build lean); Auth and Payment Processing are Generic (buy). Each Core subdomain becomes a Bounded Context owned by a stream-aligned team. Context Map defines how they integrate (Customer-Supplier relationships, Anti-Corruption Layers for legacy integrations).
 
 **"What is Ubiquitous Language and why does it matter?"**: It's the shared vocabulary between domain experts and engineers that is used consistently in conversation, requirements, documentation, and code. It matters because misaligned vocabulary is the root cause of requirements that don't match business intent. When the domain expert says "qualifying purchase" and the code has `purchase.isEligible()`, they're speaking the same language — and that means the code is less likely to be wrong.
+
+---
+
+## Checkpoint — The Bounded Context Test
+
+<details>
+<summary>Sales, Fulfilment, and Billing each want their own Customer model, and a platform team proposes one canonical Customer service to remove the duplication. Decide.</summary>
+
+Reject the canonical service: the three contexts mean different things by Customer — an account with a sales rep, a shipping address, a legal entity to invoice — and forcing them together produces a God Object and eventually a Big Ball of Mud. Duplicate the data, not the model; each context keeps its own representation and synchronises through events or a translation layer. One model is defensible only when a single context owns the concept and the others consume it read-only.
+
+</details>
+
+<details>
+<summary>You have one recommendations engine, one inventory service, and one login service. Where do the senior engineers go, and what do you buy?</summary>
+
+Recommendations is Core: build it, staff it with the best engineers, and apply full tactical DDD, because it is the reason customers choose you. Inventory is Supporting: build it lean or take an ERP module, and accept lower-seniority ownership. Login is Generic: buy Okta or Cognito, and spend nothing on differentiation that does not exist.
+
+</details>
+
+<details>
+<summary>One team says their high-throughput context needs four microservices; another says their early-stage context should stay a monolith module. Who is right?</summary>
+
+Both can be right, because the mapping from Bounded Context to microservice runs 1:many in one direction and many:1 in the other. A high-throughput context can split authorisation from settlement for independent scaling, and an early-stage context can stay a monolith module because the boundary is still the code module. The constraint that does not bend is that a microservice must never span two Bounded Contexts.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How do you define microservice boundaries?"
+
+<details>
+<summary>Model answer</summary>
+
+From language divergence, not from the org chart. A Bounded Context is the boundary within which a model is internally consistent and every term has one meaning, so I look for the word that means three things to three teams — Order, Customer, Product — and treat that as a boundary candidate. One team then owns the context end-to-end, and a microservice never spans two contexts because that would put two conflicting models and two sets of invariants in one codebase.
+
+</details>
+
+**What earns the point:** deriving the boundary from meaning, and naming the failure of spanning contexts.
+
+### Q2. "You inherit a monolith where 'order' means three different things. Do you split the service first or fix the language first?"
+
+<details>
+<summary>Model answer</summary>
+
+Fix the language first, because a service split along a shared, ambiguous word just distributes the confusion. I map where each meaning is enforced, then mark the three internal boundaries; the monolith can hold multiple Bounded Contexts as logical boundaries while extraction waits. Extraction is a deployment decision that follows the boundary, not a substitute for finding it.
+
+</details>
+
+**What earns the point:** separating the modelling boundary from the deployment boundary.
+
+### Q3. "What does a Ubiquitous Language buy you that a good requirements document does not?"
+
+<details>
+<summary>Model answer</summary>
+
+A requirements document can be accurate and still leave the code free to invent its own names, which is how `calculateLoyalty` and `loyaltyStatus` appear next to a rule about three qualifying purchases in a rolling 90-day window. A Ubiquitous Language puts the agreed concept in the method name and the type, so a reviewer can see the rule in the code and a domain expert can follow it. The document describes intent; the language makes the intent testable.
+
+</details>
+
+**What earns the point:** language as an executable check, not as documentation.
+
+### Q4. "You have one Core Domain and six supporting services. Where does the modelling budget go, and what do you accept elsewhere?"
+
+<details>
+<summary>Model answer</summary>
+
+The budget follows differentiation: full tactical DDD, the best engineers, and the deepest domain access go to the Core Domain. Supporting subdomains get light modelling or an ERP module, and Generic subdomains get a buy decision, where a 90%-fit product is the correct answer rather than a compromise. Spending core-level effort on a Generic subdomain consumes the capacity the differentiator needs.
+
+</details>
+
+**What earns the point:** proportional investment, with a named cost for getting it wrong.
+
+---
+
+## Flashcards
+
+<details>
+<summary>Ubiquitous Language</summary>
+
+A shared vocabulary between domain experts and engineers, used identically in conversation, documentation, and code. It is the same words everywhere, not a translation layer.
+</details>
+
+<details>
+<summary>Core Domain</summary>
+
+The subdomain that is the competitive advantage. Build it, staff it with the best engineers, and apply full tactical DDD.
+</details>
+
+<details>
+<summary>Supporting Subdomain</summary>
+
+Necessary for the Core Domain but not differentiating. Build it lean or outsource it, and do not gold-plate it.
+</details>
+
+<details>
+<summary>Generic Subdomain</summary>
+
+A solved problem that every company needs. Buy it or use open source, and accept a 90%-fit solution.
+</details>
+
+<details>
+<summary>Bounded Context</summary>
+
+The explicit boundary within which a particular domain model is defined and applicable. Inside it, every term has one unambiguous meaning.
+</details>
+
+<details>
+<summary>Is a Bounded Context a microservice?</summary>
+
+No. It is a modelling boundary that often, but not always, maps to a microservice; the mapping can be 1:many or many:1.
+</details>
+
+<details>
+<summary>Language divergence as a signal</summary>
+
+When the same word means different things in two contexts, you have found a boundary. Forcing one meaning across both produces a Big Ball of Mud.
+</details>
+
+<details>
+<summary>Discovery heuristics in a legacy codebase</summary>
+
+Linguistic seams, join aversion, team friction, deployment coupling, and change frequency. Each points at an implicit context boundary.
+</details>
+
+<details>
+<summary>Duplicate data or duplicate models?</summary>
+
+Duplicate the data. Each context keeps its own representation of the same fact, and sharing one model across contexts is what creates God Objects.
+</details>
+
+<details>
+<summary>Who owns a Bounded Context?</summary>
+
+One team, at most. Shared ownership of a context leads to shared-model creep.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. What are the three strategic design tools?
+2. What are the three subdomain types, and what does each deserve?
+3. What is the rule about microservices and Bounded Contexts?
+4. What are three signals of an implicit context boundary in a legacy system?
+5. Why duplicate data rather than share a model?
+
+<details>
+<summary>Answers</summary>
+
+Ubiquitous Language, Subdomains, and Bounded Contexts. Core gets built with full tactical DDD, Supporting gets built lean or outsourced, and Generic gets bought with a 90%-fit product accepted. A microservice must never span two Bounded Contexts, though one context can occupy several microservices. Linguistic seams, join aversion, team friction, deployment coupling, and change frequency all point at boundaries. Duplicating data keeps each context's model consistent with its own language, while sharing a model across contexts produces God Objects and a Big Ball of Mud.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain how you would place the Customer boundary in a three-team e-commerce company, and what you would refuse to build.
+
+<details>
+<summary>Model answer</summary>
+
+I would run scenarios with the Sales, Fulfilment, and Billing experts and record what each means by Customer: an account with a sales rep, a shipping address, a legal entity to invoice. Three meanings with different invariants and different lifecycles is three Bounded Contexts, each owned by one team, with Customer ID shared as a reference rather than Customer as a shared model. The Context Map then records the direction: which context is upstream for identity, and where the others need a translation layer.
+
+I would refuse the canonical Customer service and the shared Customer table, because the apparent duplication is cheaper than the coupling that removing it creates. I would also refuse to name contexts after teams, since teams are reorganised and capabilities are not.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the three strategic tools
+- [ ] 2 — I can classify a capability as Core, Supporting, or Generic
+- [ ] 3 — I can draw a boundary from language divergence
+- [ ] 4 — I can defend the boundary against a platform-consolidation argument
+- [ ] 5 — I can size DDD investment to the subdomain and say what I refuse to build

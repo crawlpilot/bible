@@ -260,6 +260,185 @@ DDD introduces cognitive load before it reduces it:
 
 ---
 
+## Checkpoint — The Trade-off Test
+
+<details>
+<summary>A pre-product-market-fit startup with four engineers wants Bounded Contexts, Aggregates, Event Storming, and hexagonal architecture from day one. What do you approve?</summary>
+
+Approve the Ubiquitous Language and nothing else yet. The when-NOT table covers this case twice: a team under five engineers takes more overhead from Bounded Contexts than benefit, and a pre-PMF domain is unknown and will change radically. Premature splitting is the failure that follows, with boundaries drawn on technical guesses, a feature that needs six services and four teams, and a rewrite nobody can afford. Revisit when the model has been stable for six months and deployment pressure gives a reason to split.
+
+</details>
+
+<details>
+<summary>Every class is an Entity, every Entity has a repository, Aggregates match tables, and the glossary exists but the code uses different words. What is the first fix?</summary>
+
+That is cargo-cult DDD: the patterns without the philosophy. Do not start by renaming classes, because the design error is upstream in how the Aggregates were chosen. Ask what consistency invariant each Aggregate enforces; if nobody can answer, the Aggregate is a table with extra steps. Run Event Storming before redesigning, then keep only the Aggregates that guard a real invariant.
+
+</details>
+
+<details>
+<summary>You find a domain class with setters and no validation, but the service genuinely has no business rules. Do you enrich the model?</summary>
+
+No. The anemic model is a defect where invariants exist and can be bypassed, not where the domain is trivial. The when-NOT table sends simple CRUD to a plain REST API with an ORM and no domain layer, because the abstraction adds code volume for no correctness gain. The distinction that matters is between an anemic model hiding real rules in a service layer and procedural code that has no rules to hide. Enrich the first; drop the DDD vocabulary from the second.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "When would you not apply DDD?"
+
+<details>
+<summary>Model answer</summary>
+
+Four cases. Simple CRUD has no rules to model. ETL and data pipelines have no domain behaviour, only transformation. A pre-PMF startup has a domain that will pivot under it. A team without domain expert access cannot build a Ubiquitous Language, so it models developer assumptions. Add two smaller ones: teams under five engineers, and short-lived scripts whose lifetime will not repay the investment.
+
+</details>
+
+**What earns the point:** four distinct reasons, not one slogan.
+
+### Q2. "What is the biggest risk of applying DDD incorrectly?"
+
+<details>
+<summary>Model answer</summary>
+
+The anemic domain model: DDD vocabulary on classes that hold only data, with every rule in a service. That is worse than not using DDD, because you pay for more classes and more interfaces without the invariant enforcement that justified them. The detection test is concrete: a `set_status()` that accepts any value is an anemic model.
+
+</details>
+
+**What earns the point:** the cost asymmetry, meaning overhead without the corresponding benefit.
+
+### Q3. "How do you sell DDD to a sceptical team?"
+
+<details>
+<summary>Model answer</summary>
+
+Start with the part that has zero upfront cost: one hour, one domain expert, five concepts, a glossary. When requirements bugs drop because the code and the expert use the same words, propose the Context Map. Add tactical patterns only when the team can name the specific problem they solve, and never force it on a resistant team, because forced DDD produces cargo-cult DDD.
+
+</details>
+
+**What earns the point:** sequencing by payback, not by completeness.
+
+### Q4. "What is your exit criterion for a Bounded Context boundary?"
+
+<details>
+<summary>Model answer</summary>
+
+A written answer to "what would make us reconsider this boundary?" A boundary with no reversal condition is a guess that has been promoted to a constraint. The usual triggers are a feature that needs three teams for one pull request, a service that cannot be understood without five others, or a vocabulary that has drifted inside the context.
+
+</details>
+
+**What earns the point:** naming a falsifiable condition.
+
+---
+
+## Flashcards
+
+<details>
+<summary>Who identified the anemic domain model, and when?</summary>
+
+Martin Fowler, in 2003, the same year Evans published the blue book.
+</details>
+
+<details>
+<summary>What is the detection test for an anemic model?</summary>
+
+A domain class with a setter and no validation, such as `set_status()` accepting any value. The rules live in services instead.
+</details>
+
+<details>
+<summary>What does a God Aggregate cost?</summary>
+
+Every write hits the same aggregate, so contention caps throughput. It also crosses Bounded Context boundaries and forces every change through one table.
+</details>
+
+<details>
+<summary>What is the fix for a God Aggregate?</summary>
+
+Decompose by Bounded Context and by consistency requirement. Order lifecycle, payment state, and inventory reservation live in their own aggregates and communicate through domain events.
+</details>
+
+<details>
+<summary>What is a leaky abstraction in a domain layer?</summary>
+
+A domain class importing ORM or SDK code, for example `Session` from SQLAlchemy or a boto3 client. The dependency then points outward.
+</details>
+
+<details>
+<summary>How do you fix premature Bounded Context splitting?</summary>
+
+Start as a modular monolith with clear internal module boundaries. Extract a service only when the module needs independent deployment, has genuinely different scaling needs, and the boundary has been stable for six months or more.
+</details>
+
+<details>
+<summary>What are the signs of cargo-cult DDD?</summary>
+
+Every class is an Entity, repositories exist per Entity, Aggregates are designed from the schema, and the glossary exists while the code uses other words.
+</details>
+
+<details>
+<summary>What does Context Map avoidance look like over time?</summary>
+
+A team changes an event schema without knowing another team depends on it. Two teams implement the same integration differently, and nobody can name which downstream systems a legacy change will break.
+</details>
+
+<details>
+<summary>How long does tactical DDD take to learn?</summary>
+
+6–12 months to full tactical fluency. Days to weeks for a simple layered architecture.
+</details>
+
+<details>
+<summary>When does DDD pay off?</summary>
+
+Break-even falls in the 6–18 month phase, with net benefit after 18 months. A product with under two years of life, or a team that will not stay together, may never reach it.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. How long does full tactical fluency take?
+2. When does DDD break even, and when does it turn a net benefit?
+3. What product lifetime makes DDD a poor investment?
+4. Name the three conditions for extracting a service from a modular monolith.
+5. What is the zero-cost first step, and what follows it?
+
+<details>
+<summary>Answers</summary>
+
+1. Six to twelve months, against days to weeks for a simple layered architecture. 2. Break-even arrives in the 6–18 month phase, and net benefit after 18 months. 3. Under two years, or a team that will not stay together long enough to reach the third phase. 4. The module needs independent deployment, it has genuinely different scaling needs, and its boundary has been stable for six months or more. 5. Ubiquitous Language, then Bounded Context boundaries, then tactical patterns in the Core Domain only, then hexagonal architecture where services must evolve.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to the CTO of a three-engineer CRUD product why you recommend against DDD.
+
+<details>
+<summary>Model answer</summary>
+
+The domain has no invariants worth protecting, so the main benefit of Aggregates has nothing to guard. What DDD would add is measurable: more classes, more interfaces, and a learning curve of 6–12 months to tactical fluency, with break-even only in the 6–18 month phase. The when-NOT table puts simple CRUD and teams under five engineers in the same answer: a modular monolith with clear module boundaries, extracted later only if deployment or scaling pressure appears. The reversible choice is the cheap one here, and a boundary drawn on a domain you do not yet understand is the expensive one.
+
+If a complex core appears later, the glossary habit costs one hour and can start then.
+
+</details>
+
+---
+
+### Confidence Check
+
+- [ ] 1 — I recognize the anti-patterns and their symptoms
+- [ ] 2 — I can explain why an anemic model is worse than procedural code in a complex domain
+- [ ] 3 — I can run the complexity decision framework on a real product
+- [ ] 4 — I can defend a "no DDD here" recommendation to a stakeholder
+- [ ] 5 — I can sequence adoption and state an exit criterion for each boundary
+
+---
+
 ## FAANG Interview Points
 
 **"When would you NOT apply DDD?"**: Four clear cases. First: simple CRUD — no complex business rules, so no domain model to enrich. A blog post API doesn't benefit from Aggregates. Second: data pipelines — the domain is data transformation, not business behaviour. Spark jobs don't have Aggregates. Third: startups pre-product-market fit — the domain is unknown and will pivot; DDD over-invests in modelling a model that will change. Fourth: teams without domain expert access — Ubiquitous Language requires domain experts; without them, you model what developers assume, not what the business does.

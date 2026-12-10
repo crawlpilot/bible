@@ -308,6 +308,204 @@ Chubby (Mike Burrows, 2006) is Google's distributed lock service and file system
 
 ---
 
+## Checkpoint — The Paxos Test
+
+<details>
+<summary>Why must a proposer adopt the highest previously accepted value?</summary>
+
+Because that value may already be chosen. If a majority accepted `(n_a, v)`, any new proposal's majority overlaps that set in at least one acceptor, and that acceptor reports `v` in its promise. Adopting the highest `accepted_n` is what carries a possibly-chosen value forward. A proposer that ignored it could choose a different value and break agreement.
+
+</details>
+
+<details>
+<summary>What is the dueling proposers problem, and why does it not break safety?</summary>
+
+Two proposers keep issuing higher ballots, invalidating each other's promises, so no value is ever chosen. It is a **liveness** failure, not a safety failure: nothing incorrect is decided, but nothing is decided at all. The fixes are randomised backoff and, in Multi-Paxos, a stable leader that holds Phase 1 for its term.
+
+</details>
+
+<details>
+<summary>Why does BFT need 3f + 1 nodes rather than 2f + 1?</summary>
+
+Because faulty nodes can lie, so they are indistinguishable from correct nodes except by count. With 3f + 1, after f nodes are unreachable there are still 2f + 1 responsive nodes, of which at most f are Byzantine, leaving f + 1 honest — a majority of the quorum. With 2f + 1, the f Byzantine nodes can form a quorum with only one honest node and control the decision.
+
+</details>
+
+---
+
+## Interview Simulator
+
+### Q1. "How does Paxos work at a high level?"
+
+<details>
+<summary>Model answer</summary>
+
+Two phases. A proposer picks a unique ballot `n` and sends `Prepare(n)`; acceptors promise not to accept anything lower and report any value they have already accepted. If a majority promises, the proposer must propose the highest previously accepted value, or its own if none. It then sends `Accept(n, v)`; when a majority accepts, the value is chosen. The overlap of majorities is what makes a second proposal adopt the first value rather than contradict it.
+
+</details>
+
+**What earns the point:** the two phases and the overlap argument.
+
+### Q2. "How does Multi-Paxos differ from single-decree Paxos?"
+
+<details>
+<summary>Model answer</summary>
+
+Multi-Paxos replicates a log. It elects a stable leader and runs Phase 1 once per leader term rather than once per entry, so each subsequent entry costs one round trip instead of two. The cost is that leader election, gap filling, and membership change are left to the implementation — which is exactly what Raft specifies, and why Raft became the more common choice for new systems.
+
+</details>
+
+**What earns the point:** Phase 1 amortisation and the specification gap.
+
+### Q3. "When would you use BFT?"
+
+<details>
+<summary>Model answer</summary>
+
+When some participants are outside your trust boundary and could actively lie: a consortium blockchain, a multi-party settlement, or a system with untrusted sensors. Inside one datacenter, crash-stop is the right model, because a compromised node is a security incident rather than a consensus assumption, and BFT costs 3f + 1 nodes plus O(n²) messages. PBFT handles about 10,000 requests/s on four nodes on a LAN; that is the scale where it is practical.
+
+</details>
+
+**What earns the point:** the trust boundary and the cost.
+
+### Q4. "Why is EPaxos not widely deployed?"
+
+<details>
+<summary>Model answer</summary>
+
+Because the complexity is high and the bottleneck it removes is often not the real one. EPaxos lets any replica commit non-conflicting commands without a leader, which helps write-heavy workloads with independent keys. But dependency tracking and ordering resolution create edge cases that are hard to verify, and most systems are limited by network or storage before they are limited by a single leader's CPU.
+
+</details>
+
+**What earns the point:** the complexity and the actual bottleneck.
+
+### Q5. "Google Spanner uses Paxos. How does that work?"
+
+<details>
+<summary>Model answer</summary>
+
+Each shard is a Paxos group that replicates its data and log across zones, so a shard survives a zone failure. Cross-shard transactions use two-phase commit, and TrueTime provides the timestamp ordering that makes the commit externally consistent. Paxos supplies per-shard agreement; 2PC supplies the cross-shard atomicity; TrueTime supplies the global order.
+
+</details>
+
+**What earns the point:** separating the three mechanisms.
+
+---
+
+## Flashcards
+
+<details>
+<summary>What are the three Paxos roles?</summary>
+
+Proposer, acceptor, and learner.
+</details>
+
+<details>
+<summary>What does Phase 1 do?</summary>
+
+The proposer obtains promises not to accept a lower ballot, and learns any previously accepted value.
+</details>
+
+<details>
+<summary>What does Phase 2 do?</summary>
+
+The proposer sends `Accept(n, v)`; a majority accepting chooses the value.
+</details>
+
+<details>
+<summary>What is the Paxos safety invariant?</summary>
+
+Once a value is chosen, no different value can be chosen.
+</details>
+
+<details>
+<summary>Why do majorities guarantee safety?</summary>
+
+Any two majorities overlap in at least one acceptor, which reports the accepted value.
+</details>
+
+<details>
+<summary>What is the dueling proposers problem?</summary>
+
+Two proposers preempt each other with higher ballots, so no value is chosen; it is a liveness failure.
+</details>
+
+<details>
+<summary>How does Multi-Paxos reduce cost?</summary>
+
+A stable leader runs Phase 1 once per term, so each entry costs one RTT.
+</details>
+
+<details>
+<summary>What does the original Paxos paper leave unspecified?</summary>
+
+Leader election, gap filling, commit definition, and membership change.
+</details>
+
+<details>
+<summary>How many nodes does BFT need for f faults?</summary>
+
+3f + 1.
+</details>
+
+<details>
+<summary>What is PBFT's message complexity?</summary>
+
+O(n²) per operation.
+</details>
+
+<details>
+<summary>What does HotStuff improve?</summary>
+
+It reduces BFT communication to O(n) using threshold signatures and a linear view change.
+</details>
+
+<details>
+<summary>What is Chubby's role?</summary>
+
+Google's Multi-Paxos-based lock and configuration service, the precursor to ZooKeeper.
+</details>
+
+---
+
+## One-Minute Recall
+
+1. How many RTTs for single-decree Paxos?
+2. How many for Multi-Paxos per entry after election?
+3. How many nodes for one Byzantine fault?
+4. What is PBFT's throughput on four LAN nodes?
+5. What does Spanner add to Paxos?
+
+<details>
+<summary>Answers</summary>
+
+1. Two. 2. One. 3. Four (3f + 1 with f = 1). 4. About 10,000 requests/s. 5. TrueTime and 2PC across Paxos groups.
+
+</details>
+
+---
+
+## Teach-Back Challenge
+
+Explain to a new engineer, without notes, why the overlap of majorities is the whole idea.
+
+<details>
+<summary>Model answer</summary>
+
+Imagine three servers and a rule that any decision needs two of them. Two groups of two, chosen from three servers, must share a server — there is no way to pick two disjoint pairs. So if the first decision was made by A and B, any later decision needs A or B, and that server remembers what it already agreed to. It tells the new proposer "we already accepted this value", and the proposer has to carry it forward. That is the entire safety argument: the overlap is a memory, and the memory prevents a second, contradictory decision.
+
+</details>
+
+### Confidence Check
+
+- [ ] 1 — I recognize the phases
+- [ ] 2 — I can explain the overlap argument
+- [ ] 3 — I can contrast Paxos, Multi-Paxos, and Raft
+- [ ] 4 — I can defend when BFT is warranted
+- [ ] 5 — I can place Paxos in Spanner and Chubby
+
+---
+
 ## FAANG Interview Application
 
 **When you'll be asked about this:**

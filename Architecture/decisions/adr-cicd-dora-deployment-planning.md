@@ -326,6 +326,69 @@ All four DORA metrics are measured automatically by the `dora-emit.yml` shared w
 
 ---
 
+## Decision Review
+
+<details>
+<summary>Why standardise on GitHub Actions rather than let teams keep their own pipelines?</summary>
+
+Because the DORA metrics are only comparable if the stages are defined the same way across services. A shared reusable workflow makes build, test, security scan, promotion, canary, and rollback identical in shape, so a change in lead time or change-failure rate means something. The cost is less per-team flexibility, which is why the shared library exposes inputs rather than forbidding custom steps.
+
+</details>
+
+<details>
+<summary>Why is automated rollback a first-class capability?</summary>
+
+Because the recovery time dominates the impact of a bad deploy. A pipeline that can only detect failure leaves the rollback to a manual runbook under pressure. A one-click rollback to a previous successful SHA turns a 30-minute incident into a two-minute action, and it makes the canary worthwhile: the gate has a safe exit.
+
+</details>
+
+<details>
+<summary>What does this decision not fix?</summary>
+
+It does not fix a bad architecture, a flaky test suite, or a service with no observability. It measures delivery and makes the path repeatable; the underlying constraints remain. A team can have excellent DORA metrics and still ship a design that fails under load.
+
+</details>
+
+## Flashcards
+
+<details>
+<summary>What are the four DORA metrics?</summary>
+
+Deployment frequency, lead time for changes, change-failure rate, and time to restore service.
+</details>
+
+<details>
+<summary>How many services are migrated?</summary>
+
+47.
+</details>
+
+<details>
+<summary>What is the canary configuration?</summary>
+
+5% of traffic with a 10-minute soak, then auto-promote or roll back.
+</details>
+
+<details>
+<summary>What replaces the shared Jenkins server?</summary>
+
+GitHub Actions with a shared reusable workflow library.
+</details>
+
+<details>
+<summary>What does the rollback workflow target?</summary>
+
+The previous successful deploy SHA.
+</details>
+
+<details>
+<summary>What is the risk of a shared workflow library?</summary>
+
+A defect in the shared workflow reaches every service at once, so it needs its own canary and versioning.
+</details>
+
+---
+
 ## FAANG Interview Framing
 
 > **"Tell me about a time you drove a process or tooling change that had measurable impact on your team's delivery velocity."**
