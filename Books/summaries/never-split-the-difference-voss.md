@@ -28,28 +28,28 @@
 
 ### The Problem the Book Answers
 
-A principal engineer's negotiation is rarely a price. It is scope, headcount, a deadline, a standard, or a migration that keeps losing priority. The rational-actor model — BATNA, ZOPA, trade the middle — assumes the other side weighs facts. They do not. They are emotional actors who post-rationalize, and the stated objection is rarely the real one.
+An engineer's negotiation is rarely a price; it is scope, headcount, a deadline, or a migration losing priority. The rational-actor model — BATNA, ZOPA, trade the middle — assumes the other side weighs facts. They are emotional actors who post-rationalize, and the stated objection is rarely the real one.
 
 ### The Central Claim
 
-The fastest path to yes is through no. Safety, not pressure, produces durable agreement: when the other side feels heard and in control, they explain what actually blocks the deal. Tactics only work on top of that safety.
+The fastest path to yes is through no. Safety, not pressure, produces durable agreement: when the other side feels heard and in control, they explain what blocks the deal. Tactics only work on that safety.
 
 ### The Mechanism in Three Moves
 
 1. **Listen and name.** Run an accusation audit, then mirror and label until the invisible agenda surfaces.
-2. **Let them say no.** A no means "I am not comfortable yet"; earn "that's right" by summarizing their position better than they stated it.
-3. **Ask on their math.** Use calibrated how and what questions, a loss frame, a real deadline, and a precise anchor.
+2. **Let them say no.** A no means "I am not comfortable yet"; earn "that's right" by summarizing their position better than they did.
+3. **Ask on their math.** Use calibrated questions, a loss frame, a real deadline, and a precise anchor.
 
 ### The Strongest Counterargument
 
-The techniques fail when they are mechanical. Voss warns that mirroring and labeling land flat without genuine curiosity, and that empathy is not agreement. Run as a script, the toolkit reads as manipulation and produces the polite yes that unravels later.
+The techniques fail when mechanical. Voss warns that mirroring and labeling land flat without genuine curiosity, and that empathy is not agreement. Run as a script, the toolkit produces the polite yes that unravels later.
 
 ### One Sentence
 
 Make it safe to say no, name what they feel until they say "that's right", then let them solve your constraint.
 
 > [!IMPORTANT]
-> The decisive move is not the clever question. It is the 60-second accusation audit and the summary that earns "that's right" before you ask for anything.
+> The decisive move is not the clever question but the 60-second accusation audit and the summary that earns "that's right" before any ask.
 
 ### The Five Numbers That Matter
 

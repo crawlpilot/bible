@@ -28,7 +28,7 @@
 
 ### The Problem the Book Answers
 
-AWS documentation explains what each service does. It does not explain how to wire services together, which failure domain a choice creates, or why one design beats another. The gap appears in review: a candidate lists services and cannot say what happens when an AZ or a quota fails.
+AWS documentation explains what each service does. It does not explain how to wire services together, which failure domain a choice creates, or why one design beats another. The gap appears in review: a candidate lists services and cannot say what happens when an AZ fails.
 
 ### The Central Claim
 
@@ -38,7 +38,7 @@ The cloud is a different building model, not a different data center. Infrastruc
 
 1. **Draw the boundary.** Account, VPC, subnet tier, security group, and IAM role define what can reach what.
 2. **Choose the managed primitive.** Compute, storage, database, and queue follow from the access pattern and the failure the business can tolerate.
-3. **Design for failure and cost.** Multi-AZ capacity, idempotent retries, queue decoupling, purchasing model, and quota headroom are part of the design.
+3. **Design for failure and cost.** Multi-AZ capacity, idempotent retries, queue decoupling, purchasing model, and quota headroom are design decisions.
 
 ### The Strongest Counterargument
 

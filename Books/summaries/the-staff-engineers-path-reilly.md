@@ -28,28 +28,28 @@
 
 ### The Problem the Book Answers
 
-Promotion to staff changes the job without changing the job description. The work that earned the promotion — visible output, deep expertise, reliable delivery — is no longer the work that matters. The highest-impact staff work is invisible by design: a prevented bad decision, two teams aligned before they built conflicting systems. Nobody manages your time, and the problems worth solving cross team boundaries.
+Promotion to staff changes the job without changing the description. The work that earned it — visible output, deep expertise, delivery — no longer matters most. The highest-impact work is invisible by design: a prevented bad decision, two teams aligned before building conflicting systems. Nobody manages your time, and the problems worth solving cross boundaries.
 
 ### The Central Claim
 
-A staff engineer is the technical adult in the room for problems the organisation cannot otherwise solve. The role is direction, ambiguity, and organisational capability. The work is chosen, not assigned.
+A staff engineer is the technical adult for problems the organisation cannot otherwise solve. The role is direction, ambiguity, and organisational capability.
 
 ### The Mechanism in Three Moves
 
 1. **Map the organisation.** Locator for your team, topographical for power and fault lines, treasure for the 2–3 year direction.
-2. **Spend finite time on work only you can do.** Audit reactive, proactive, and org time. Apply five selection questions. Say no to the work, not the person.
-3. **Change systems, not individuals.** Lead big projects in public, form defensible opinions, and move influence from personal credibility to written artefacts, process, and hiring.
+2. **Spend finite time on work only you can do.** Audit reactive, proactive, and org time. Apply five questions. Decline the work, not the person.
+3. **Change systems, not individuals.** Lead in public, form defensible opinions, and move influence from credibility to process and hiring.
 
 ### The Strongest Counterargument
 
-The advice assumes a role with room to choose work and access to leadership. An organisation that treats staff as a senior task queue gives the maps and the vision nowhere to land. The first move is then to negotiate the role, which the book also prescribes.
+The advice assumes room to choose work and access to leadership. An org that treats staff as a senior task queue gives the maps nowhere to land. The first move is then to negotiate the role, which the book also prescribes.
 
 ### One Sentence
 
-Draw three maps, spend finite time on the work only you can do, and leave systems that outlast you.
+Draw three maps, spend finite time on work only you can do, and leave systems that outlast you.
 
 > [!IMPORTANT]
-> Staff leverage is organisational capability, not personal output. If the work stops when you leave the room, the staff job is not done.
+> Staff leverage is organisational capability. If the work stops when you leave the room, the job is not done.
 
 ### The Five Numbers That Matter
 
@@ -107,9 +107,9 @@ The arrow order is the decision order. Notice the last edge: the output of the s
 <details>
 <summary>Reference detail — the mandate, the archetypes, and the maps</summary>
 
-Reilly's framing: being a staff engineer means solving the hard problems your team cannot — not because the team is not smart enough, but because nobody has the time, the context, or the mandate.
+Reilly's framing: staff engineers solve the hard problems their team cannot — not because the team is not smart enough, but because nobody has the time, the context, or the mandate.
 
-**The four archetypes (after Will Larson's *Staff Engineer*):**
+**Four archetypes (after Will Larson's *Staff Engineer*):**
 
 | Archetype | Primary mode | Where you see them |
 |---|---|---|
@@ -118,7 +118,7 @@ Reilly's framing: being a staff engineer means solving the hard problems your te
 | Solver | Parachutes into the hardest problems across the org | Firefighting, migrations, new domains |
 | Right Hand | Amplifies a senior leader's scope and capacity | Org-wide strategic work |
 
-The archetype is not fixed and not entirely your choice. It is a negotiation between your strengths, your manager's needs, and your organisation's gaps. Understand which archetype the role requires before optimising for the wrong one.
+The archetype is not fixed and not entirely your choice. It is a negotiation between your strengths, your manager's needs, and your organisation's gaps.
 
 **What changes from senior to staff:**
 
@@ -129,42 +129,31 @@ The archetype is not fixed and not entirely your choice. It is a negotiation bet
 | Decision-making | Contributes to decisions | Drives or arbitrates decisions |
 | Leverage | Personal output | Organisational capability |
 
-The trap Reilly names is **glue work**: the invisible coordination, documentation, and unblocking that nobody else will do. Glue work is necessary. Making it your entire job is a career stall.
+The trap is **glue work**: invisible coordination, documentation, and unblocking that nobody else will do. It is necessary; making it your entire job is a career stall.
 
-**The core mandate covers four problem types:**
+**The mandate covers four problem types:** no clear owner across team boundaries; long-term architectural implications the team cannot see; capability gaps that compound; projects that stall because they are politically hard, not technically hard.
 
-- Problems with no clear owner across team boundaries.
-- Decisions with long-term architectural implications the team cannot see.
-- Gaps in technical capability that compound over time.
-- Projects that stall because they are politically hard, not technically hard.
-
-**Five things to align with your manager:**
-
-1. What does success look like for me in the next 6 months? Explicit, written, agreed.
-2. Which problems are mine to own, and which am I contributing to?
-3. How much autonomy do I have to pursue the work I identify as important?
-4. What is my manager's biggest problem right now?
-5. Who are the other staff+ engineers, and how do we coordinate?
+**Five things to align with your manager:** success in the next 6 months, written and agreed; what you own versus contribute to; how much autonomy you have; your manager's biggest problem; who the other staff+ engineers are and how you coordinate.
 
 **The three maps:**
 
 | Map | Question | What it holds |
 |---|---|---|
-| Locator | Where are you? | Team goals and OKRs, owned and avoided problems, adjacent-team relationships, what your manager's manager cares about |
+| Locator | Where are you? | Team goals and OKRs, owned and avoided problems, adjacent relationships, your manager's manager's priorities |
 | Topographical | What is the terrain? | Power centres, budget and headcount, fault lines, informal influencers, unwritten rules about what gets funded and killed |
-| Treasure | Where is the organisation going? | The 2–3 year bets, where investment flows, the explicit or inferred technical strategy, the capability the org will need in 3 years |
+| Treasure | Where is the organisation going? | The 2–3 year bets, investment flow, the explicit or inferred technical strategy, the capability needed in 3 years |
 
-The topographical map is not cynical politics. It is the context that decides whether a technically perfect proposal survives. Individual contributors optimise for the next sprint, product managers for the next quarter, and staff engineers for the next 3 years.
+The topographical map is not cynical politics; it decides whether a technically perfect proposal survives. ICs optimise for the next sprint, PMs for the quarter, staff engineers for 3 years.
 
-**Three communication channels:**
+**Three channels:**
 
 | Mode | What it is | Why it matters |
 |---|---|---|
-| Formal channels | Org charts, meeting structures, documented processes | Starting point; rarely reflects how work actually gets done |
-| Informal network | Trusted relationships, skip-level conversations, hallway chats | Where most real alignment happens |
-| Written artefacts | Design docs, RFCs, decision memos | The durable record; the only thing that scales org-wide |
+| Formal | Org charts, meetings, documented process | Starting point; rarely how work gets done |
+| Informal | Trusted relationships, skip-levels, hallway chats | Where most alignment happens |
+| Written | Design docs, RFCs, decision memos | The durable record; the only thing that scales org-wide |
 
-Reilly's estimate: a staff engineer who uses only formal channels operates at 40% capacity; one who cultivates the informal network and writes artefacts operates at 100%.
+Reilly's estimate: formal channels alone operate at 40% capacity; informal plus written reaches 100%.
 
 </details>
 
@@ -180,67 +169,43 @@ Reilly's estimate: a staff engineer who uses only formal channels operates at 40
 <details>
 <summary>Reference detail — the vision process, the time taxonomy, and the selection test</summary>
 
-**A technical vision is:** a 2–3 year description of where the technical organisation needs to be — the capabilities it needs, the systems it needs to retire, and the architectural principles it needs to adopt — to execute the business strategy.
+**A vision is** a 2–3 year description of the capabilities, retirements, and principles the business strategy requires. **It is not** a project list, wish list, architecture diagram, or technology selection document.
 
-**A technical vision is not:** a list of projects, a wish list, an architecture diagram, or a technology selection document.
+**The test:** give it to a team that has never worked with you. If they can prioritise investments from it, it is a vision; if they need you to interpret every decision, it is notes.
 
-**The test:** give it to a team that has never worked with you. If they can make autonomous investment decisions from it, it is a vision. If it needs you to interpret every decision, it is notes.
-
-**The five-step process:**
-
-1. Read the existing artefacts: strategy docs, OKRs, post-mortems, ADRs, incident reviews.
-2. Interview the humans: engineers, TPMs, PMs, and leadership. The vision must reflect the problems people have, not the problems the architect thinks they should have.
-3. Identify the gaps and the bets: where does the current landscape fail the business strategy, and what changes in the next 3 years will stress the architecture?
-4. Draft in public, early. Surface disagreements before the document is treated as a fait accompli.
-5. Make the trade-offs explicit. A vision that does not say "we choose X over Y and accept these consequences" is a collection of aspirations.
-
-**The strategy hierarchy:**
+**Five steps:** read the existing artefacts (strategy, OKRs, post-mortems, ADRs, incident reviews); interview engineers, TPMs, PMs, and leadership so the vision reflects real problems; identify the gaps and bets over 3 years; draft in public early to surface disagreement; make the trade-offs explicit, because "we choose X over Y and accept these consequences" is the vision.
 
 ```text
 Vision:        Where we need to be in 3 years
-Strategy:      The set of choices that get us there
-Initiatives:   The projects that execute on the strategy
+Strategy:      The choices that get us there
+Initiatives:   The projects that execute the strategy
 ```
 
-**Socialising the vision requires three things:**
-
-- Top-down sponsorship: a VP or director who publicly endorses the direction.
-- Bottom-up buy-in: the teams who execute believe it reflects their reality.
-- Repeated reference: it is cited in design reviews, RFC discussions, and prioritisation meetings, not published once and forgotten.
+**Socialise it with** top-down sponsorship (a VP or director endorses publicly), bottom-up buy-in (the teams believe it reflects their reality), and repeated reference (design reviews, RFCs, prioritisation meetings).
 
 **The time allocation problem:**
 
-| Activity type | Where actual time goes | Where it should go |
+| Activity type | Actual time | Target |
 |---|---|---|
-| Reactive (Slack, PR reviews, incident response) | 60–80% | 30–40% |
-| Proactive technical work (design docs, prototypes, research) | 10–20% | 30–40% |
-| Org work (strategy, alignment, sponsoring others) | 5–10% | 20–30% |
+| Reactive (Slack, PR reviews, incidents) | 60–80% | 30–40% |
+| Proactive technical work (design, prototypes, research) | 10–20% | 30–40% |
+| Org work (strategy, alignment, sponsorship) | 5–10% | 20–30% |
 
-**Four categories of staff work:**
+**Four categories:** core technical work (narrower and higher quality: set the bar, do not just hit it); glue work (essential, dangerous when it dominates); org work (terrain, relationships, direction; chronically underinvested); learning (drops to zero under pressure; fatal long-term).
 
-- **Core technical work:** hands-on work you are expert in. At staff level it narrows in focus and rises in quality: you set the bar rather than hit it.
-- **Glue work:** documentation, coordination, process. Essential, but a danger sign when it dominates because nobody else will do it.
-- **Org work:** understanding the terrain, building relationships, influencing direction. Chronically underinvested.
-- **Learning:** staying current, reading, research. Drops to near zero under pressure, which is fatal long-term.
-
-**The five questions before taking on work:**
+**Five questions before taking on work:**
 
 ```text
-1. Is this problem real? (an actual pain, not a theoretical concern)
-2. Does it need me specifically? (or would any capable engineer do)
+1. Is this problem real?
+2. Does it need me specifically, or would any capable engineer do?
 3. Is it in the critical path of something the organisation cares about?
 4. Can I make a dent in a reasonable timeframe?
 5. What is the cost of not doing it?
 ```
 
-If the answer to question 2 is "any capable engineer could do this," that is a delegation signal, not a work queue item.
+If question 2 is "any capable engineer," that is a delegation signal.
 
-**Saying no without burning bridges:**
-
-- Say no to the work, not to the person or team.
-- Offer an alternative: who should do it, a later date, or a lighter-touch way you can help.
-- Explain the trade-off: "If I do this, I cannot do X, which is higher priority for the business."
-- Never ghost. Slow non-response is worse than a clear no.
+**Saying no:** no to the work, not the person; offer who should do it, a later date, or a lighter-touch way to help; explain what you cannot do instead; never ghost, because slow non-response is worse than a clear no.
 
 </details>
 
@@ -256,13 +221,7 @@ If the answer to question 2 is "any capable engineer could do this," that is a d
 <details>
 <summary>Reference detail — the four phases, the RFC, conflict, and the opinion method</summary>
 
-**What makes a project big:**
-
-- Multiple teams with different priorities and constraints.
-- A timeline of months to years.
-- Technical direction not fully known at the start.
-- Success requires coordination and alignment, not just execution.
-- Failure would have significant business or architectural consequences.
+**A project is big when** multiple teams with different priorities are involved, the timeline is months to years, technical direction is not fully known, success needs coordination and alignment, and failure has significant business or architectural consequences.
 
 **The split with the TPM or PM:**
 
@@ -273,13 +232,11 @@ If the answer to question 2 is "any capable engineer could do this," that is a d
 | Blocker resolution | Escalation and resourcing | Technical clarity and decision-making |
 | Success metric | On time, in scope | Technically right and on time, in scope |
 
-The staff engineer is not a TPM. The job is to be the person in the room who can answer "why are we doing it this way?" at every level, and to change course when the answer is wrong.
+The staff engineer answers "why are we doing it this way?" at every level and changes course when the answer is wrong.
 
-**Phase 1 — Clarifying the problem.** What is the actual problem, not the proposed solution? Who are the stakeholders and what does each need? What does success look like, and who defines it? What are the timeline, headcount, budget, and technology constraints? The common failure is skipping this phase under social pressure to move. The cost is misalignment discovered 4 months in.
+**Phase 1 — Clarify.** What is the actual problem, not the proposed solution? Who are the stakeholders and what does each need? What does success look like, and who defines it? What are the timeline, headcount, budget, and technology constraints? Skipping this under pressure to move costs misalignment discovered 4 months in.
 
-**Phase 2 — Designing in public.** Write the design doc early, when it is still wrong. An early wrong document generates the disagreements you need to have; a late polished document generates the disagreements you should have had 3 months ago. Iterate publicly so each revision is visible and attributable.
-
-A good RFC answers five questions:
+**Phase 2 — Design in public.** Write the doc early, while it is wrong. An early wrong document generates the disagreements you need; a late polished one generates the disagreements you should have had 3 months ago. A good RFC answers five questions:
 
 ```text
 Problem      → What is broken and why does it matter?
@@ -289,35 +246,15 @@ Trade-offs   → What are we giving up with this approach?
 Rollout      → How do we get from here to there safely?
 ```
 
-**Phase 3 — Maintaining momentum.** The middle is where most projects die.
+**Phase 3 — Momentum.** Written status in one paragraph for three audiences (team, stakeholder, leadership); a decision log with what was decided, who was in the room, and what was rejected; a risk register; blockers with an owner and a date, because a blocker in someone's head is not a blocker.
 
-- Regular written status: one paragraph, three audiences (team, stakeholder, leadership), different levels of detail.
-- Decision log: what was decided, who was in the room, what alternatives were rejected.
-- Risk register: a live document of what could go wrong and what is being done about it.
-- Blockers as first-class artefacts: a blocker in the decision log with an owner and a date is real; a blocker in someone's head is not.
+**Phase 4 — Land it.** The last 20% takes 80% of the energy. Failures: "done" means code written rather than users using it; the migration is incomplete with the old system running and the new one untrusted; documentation is missing; the retrospective is skipped and the same mistakes repeat.
 
-**Phase 4 — Landing it.** The last 20% of a large project takes 80% of the energy. Common failures: "done" defined by code written rather than users using it; migration incomplete with the old system running and the new one untrusted; documentation not written; retrospective skipped and the same mistakes repeated.
+**Conflict:** separate the decision from the relationship; write both positions in the doc ("Team A prefers X because [reasons]"); name the decision criterion; time-box the debate ("decide by Thursday"); escalate last with the decision needed and the two options.
 
-**Handling conflict:**
+**Three pathologies:** no opinion (avoidance abdicates the job); undefended opinion ("I just think X is better"); rigid opinion (refusing to update destroys trust).
 
-- Separate the decision from the relationship.
-- Make the disagreement explicit in the design doc: "Team A prefers X because [reasons]. Team B prefers Y because [reasons]."
-- Identify the decision criterion: what would make one approach better?
-- Time-box the debate: "we will decide by Thursday."
-- Escalate last, with a clear framing: "we have exhausted our ability to align; here is the decision we need; here are the two options and their trade-offs."
-
-**Three pathological positions:**
-
-- **No opinion:** avoiding positions to avoid conflict abdicates the core job.
-- **Undefended opinion:** "I just think X is better" collapses under challenge.
-- **Rigid opinion:** refusing to update destroys trust and blocks good decisions.
-
-**Building a defensible opinion:**
-
-1. Gather evidence, not just instinct: docs, post-mortems, benchmarks, papers.
-2. Understand the alternatives. You cannot credibly prefer X over Y if you have not engaged with Y. "I have not looked at Y deeply" is fine; "Y is worse" without engagement is not.
-3. Identify the failure modes. Every approach fails somewhere. Knowing how yours fails separates an engineering opinion from a sales pitch.
-4. State your assumptions explicitly: load profile, team size, timeline, consistency requirements. The opinion becomes updatable when they change.
+**Build a defensible opinion:** gather evidence; understand the alternatives, because "I have not looked at Y deeply" is fine but "Y is worse" without engagement is not; identify how yours fails, which separates engineering from sales; state assumptions (load, team size, timeline, consistency) so the opinion is updatable.
 
 | Step | Question | Why it matters |
 |---|---|---|
@@ -327,7 +264,7 @@ Rollout      → How do we get from here to there safely?
 | Check assumptions | What would make this wrong? | Makes the opinion updatable |
 | State the recommendation | What should we do and why? | Forces commitment and enables challenge |
 
-**Changing your mind.** The wrong way is to silently stop advocating A and start advocating B. The right way is explicit: "I have been thinking more about X. Team Y raised a consideration I had not fully weighted. I now think B is better because [reasoning]. Here is what changed." Explicit updates model intellectual honesty and signal that updating is safe. Teams where the most senior person never admits error become teams where nobody tells the most senior person they are wrong.
+**Change your mind explicitly.** "I have been thinking about X. Team Y raised a consideration I had not weighted. I now think B is better because [reason]. Here is what changed." Silent switches teach the team that updating is unsafe; teams where the senior person never admits error stop telling the senior person they are wrong.
 
 </details>
 
@@ -343,14 +280,14 @@ Rollout      → How do we get from here to there safely?
 <details>
 <summary>Reference detail — culture, sponsorship, the influence stack, and managing up</summary>
 
-When a staff engineer acts in a meeting, writes code, reviews a PR, or sends a message, every engineer in the room takes notes. Senior behaviour defines what is normal. The only choice is whether you are a role model deliberately.
+When a staff engineer speaks, writes code, reviews a PR, or sends a message, the room takes notes. Senior behaviour defines what is normal. The only choice is whether you are a role model deliberately.
 
 | Behaviour | What it models |
 |---|---|
 | Asking "why" before diving into "how" | Problem understanding comes before solution generation |
 | Writing clear, concise design docs | Written communication is a professional skill, not a chore |
 | Crediting others' ideas explicitly | Collaboration is rewarded, not punished |
-| Saying "I don't know, let me find out" | Intellectual honesty is valued over appearing to know everything |
+| Saying "I don't know, let me find out" | Intellectual honesty beats appearing to know everything |
 | Updating public positions with reasoning | Being wrong and learning is a virtue, not a weakness |
 | Investing time in people who are struggling | Senior engineers help others grow, not just deliver |
 
@@ -360,16 +297,11 @@ When a staff engineer acts in a meeting, writes code, reviews a PR, or sends a m
 |---|---|---|
 | Advice | "Here is what I would do" — one-directional | Occasional; do not over-advise |
 | Mentorship | An ongoing relationship with guidance on career and technical growth | Important; invest in 1–2 people deliberately |
-| Sponsorship | Advocating for someone in rooms they are not in | Highest leverage; underused by most staff engineers |
+| Sponsorship | Advocating for someone in rooms they are not in | Highest leverage; underused |
 
-At principal level, keep an active list of 3–5 people you are sponsoring. Mentoring makes someone better; sponsoring opens doors they could not open themselves.
+Keep an active list of 3–5 people you sponsor. Mentoring makes someone better; sponsoring opens doors they cannot open themselves.
 
-**Scaling technical impact through others:**
-
-- Technical talks: one hour of talk, 50 engineers upskilled, replayable.
-- Design doc reviews: feedback on one document teaches the author and every reader the standard.
-- Pairing on hard problems: transfers context and approach, not just the solution.
-- Writing guides and runbooks: knowledge moves from your head into the organisation.
+**Scale through others:** a one-hour talk upskills 50 engineers and is replayable; design doc reviews teach the author and every reader; pairing transfers context and approach; guides and runbooks move knowledge into the organisation.
 
 **The influence stack:**
 
@@ -382,37 +314,16 @@ At principal level, keep an active list of 3–5 people you are sponsoring. Ment
 
 Most staff engineers operate at level 1 and occasionally level 2. Lasting change happens at levels 3 and 4.
 
-**Systems, not persuasion:**
+**Systems, not persuasion:** wire a coverage gate into CI instead of telling people to test; write the security linter instead of reviewing every PR; fail the deploy when the runbook is 6 months stale; link the review checklist from the PR template instead of giving the speech again.
 
-- Do not tell people to write tests; wire a coverage gate into CI.
-- Do not review every PR for security; write a linter for the common issues.
-- Do not remind people to update the runbook; fail the deploy if it has not been touched in 6 months.
-- Do not advocate for review quality in every meeting; write the checklist linked from every PR template.
+**Formal authority:** seek sponsorship early and make the VP a co-author, not a reviewer; make yes easy with a decision memo and a trade-off table; be the person who implements, because proposals without a plan are ignored.
 
-**Working with formal authority:**
-
-- Seek sponsorship early: find the VP or director who owns the problem space and make them a co-author, not a reviewer.
-- Make it easy for decision-makers to say yes: write the decision memo, provide the trade-off table, do the pre-work.
-- Be the person who implements the decision. Proposals without implementation plans are ignored; proposals with a credible team and timeline get funded.
-
-**Managing up:**
-
-- Make your work visible deliberately. At staff level the most important work is often the least visible.
-- Frame problems in business terms. "The monolith is causing architectural debt" does not move executives; "the monolith is why we cannot launch in a new region without 6 months of prep" does.
-- Come with a recommendation, not just a problem: three options, a recommendation, and the reason.
+**Managing up:** make invisible work visible; frame it in business terms ("the monolith blocks a new region for 6 months," not "architectural debt"); bring three options and a recommendation.
 
 </details>
 
 <details>
-<summary>Reference tour — the framework summary and the composite SSTAR answer</summary>
-
-**The three maps:** locator (team context, relationships, constraints), topographical (political terrain, power centres, fault lines), treasure (where the org is going in 2–3 years).
-
-**The time target:** reactive 30–40%, proactive 30–40%, org work 20–30%.
-
-**The decision framework:** what is the actual problem; what are the realistic alternatives; what does each cost; what are my assumptions; what is my recommendation and why.
-
-**The influence ladder:** level 1 personal credibility, level 2 written artefacts, level 3 process and standards, level 4 hiring and onboarding.
+<summary>Reference tour — the composite SSTAR answer and the book's action list</summary>
 
 **The composite SSTAR answer:**
 

@@ -81,14 +81,14 @@ flowchart LR
     classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
     classDef risk fill:#FFEBEE,stroke:#E53935,color:#B71C1C
 
-    class A,G client
+    class A client
     class B,C write
     class D storage
-    class E read
+    class E,G read
     class F risk
 ```
 
-Read left to right as the order of decisions. Blue is the boundary, green is composition work, orange is grounded state, purple is the quality check, red is the gate. The cheapest path that survives the check wins; the ladder only escalates to the right.
+Read left to right as the order of decisions. Blue is the task, green is composition work, orange is grounded state, purple is the quality check and telemetry, red is the gate. The cheapest path that survives the check wins; the ladder only escalates to the right.
 
 ## The 10-Minute Tour
 

@@ -1,650 +1,725 @@
 # Enterprise Integration Patterns: Designing, Building, and Deploying Messaging Solutions
-**Authors**: Gregor Hohpe & Bobby Woolf  
-**Publisher**: Addison-Wesley, 2003 (patterns remain the canonical reference for 2024+)  
-**Category**: Distributed Systems · Messaging Architecture · Microservices · Event-Driven Design · Cloud-Native Patterns
 
-> "Asynchronous messaging is fundamentally a different programming model than the synchronous world most programmers know. The key difference: in async messaging, the sender does not wait for a reply. It fires and forgets — or fires and eventually gets notified."
+> **One-line tension.** Sixty-five patterns, one question that decides the architecture: does the caller need an answer inside the request?
 
----
+**Book card:** Gregor Hohpe & Bobby Woolf · Addison-Wesley, 2003 · Messaging architecture · **Tier B** · **60 sec / 10 min / 45 min**
+**Best for:** Integration design, event-driven architecture rounds, decoupling legacy systems, and any interview that asks how two services should talk.
+**Skip if:** You need a product implementation guide; the patterns are protocol-level and the product names have moved on.
+**Prerequisites:** [Designing Data-Intensive Applications](designing-data-intensive-applications-kleppmann.md) · [The Software Architect Elevator](software-architect-elevator-hohpe.md) · [Kafka deep dive](../../technologies/kafka/README.md)
 
-## Why This Book Matters for FAANG PE Interviews
+> [!NOTE]
+> The book was written against JMS and SOAP. The pattern names survived because every cloud messaging service implements them; the products, limits, and prices did not. Verify a limit before quoting it in a design review.
 
-Written in 2003 against JMS and SOAP, EIP's 65 patterns are *more* relevant today than when published. Every cloud-native messaging service — Kafka, SQS, SNS, EventBridge, Pub/Sub, Azure Service Bus — is an implementation of patterns Hohpe and Woolf named. When a FAANG interviewer asks how you decouple services, handle distributed transactions, or guarantee exactly-once processing, they are asking you to apply EIP patterns whether they know it or not.
+### Your Progress
 
-The shift from monolith to microservices made the integration problem the central engineering problem. EIP is the vocabulary for solving it.
+- [ ] 60-second version
+- [ ] The four primitives
+- [ ] The routing decisions
+- [ ] The reliability layer
+- [ ] Flashcards
 
-**Direct interview mapping**:
+## Choose Your Depth
 
-| Interview question | EIP pattern(s) |
-|---|---|
-| "How do you decouple two services that currently share a database?" | Message Channel + Event Message + Transactional Outbox |
-| "How do you process a payment reliably across three services?" | Saga (orchestration) + Idempotent Receiver + Dead Letter Channel |
-| "Design a notification system for 100M users" | Recipient List + Competing Consumers + Dead Letter Channel |
-| "How do you handle a large payload that exceeds your queue's size limit?" | Claim Check |
-| "How do you ensure a message is only processed once?" | Idempotent Receiver + deduplication key |
-| "How do you route events to different processors based on content?" | Content-Based Router + Message Filter |
-| "Design an order processing pipeline" | Pipes and Filters + Process Manager + Splitter + Aggregator |
-| "How do you debug a message-driven system?" | Wire Tap + Message Store + Message History |
-| "Choreography vs orchestration — when do you use each?" | Process Manager vs. Event-driven choreography |
-| "How do you evolve message schemas without breaking consumers?" | Canonical Data Model + Message Translator + Schema Registry |
-
----
-
-## TL;DR — 5 Ideas to Internalize
-
-1. **Messaging trades latency for decoupling** — when you move to async, you eliminate temporal coupling (services no longer need to be up simultaneously) but you introduce consistency lag, ordering complexity, and observability overhead. The trade-off is almost always worth it at microservices scale.
-
-2. **The channel topology IS the architecture** — whether you use point-to-point (queues) or publish-subscribe (topics) is not an implementation detail; it determines who owns the routing logic, how consumers scale, and how you add new consumers without changing producers.
-
-3. **Idempotency is the foundation of reliability** — in any at-least-once delivery system, your consumers will receive duplicates. The question is not "how do I prevent duplicates?" but "how do I make my consumer safe to call twice?" Designing for idempotency is the first step, not the last.
-
-4. **Schema is a contract; breaking it is a distributed deployment problem** — changing a message schema is a cross-team, cross-service coordination event. Schema registries and the Canonical Data Model pattern exist to make schema evolution manageable without a coordinated shutdown.
-
-5. **The Saga pattern replaces 2PC, not transactions** — distributed transactions via two-phase commit don't scale and introduce distributed deadlock risk. Sagas replace them with a sequence of local transactions plus compensating actions. The complexity moves from lock management to compensation logic design.
-
----
-
-## Part 1 — Messaging Fundamentals
-
-### The Four Load-Bearing Concepts
-
-Everything in EIP builds on four primitives. Get these precise before designing anything.
-
-#### 1. Message
-A discrete data packet sent between systems. Three subtypes — the distinction matters because they imply different consumer contracts:
-
-| Type | Semantics | Cloud-native form | Consumer contract |
-|---|---|---|---|
-| **Command Message** | "Do this thing" | SQS FIFO, gRPC unary | Exactly one consumer must execute it |
-| **Event Message** | "This thing happened" | Kafka topic, SNS, EventBridge | Zero or more consumers react independently |
-| **Document Message** | "Here is the data" | S3 event notification, large payload pointer | Consumer decides what to do with the content |
-
-**CloudEvents standard** (CNCF): The modern specification for event messages. Defines a common envelope: `specversion`, `type`, `source`, `id`, `time`, `datacontenttype`, `data`. AWS EventBridge, Azure Event Grid, and Google Eventarc all support CloudEvents natively.
-
-#### 2. Message Channel
-The pipe through which messages flow. Two fundamental topologies:
-
-| Channel type | Semantics | Cloud-native form | When to use |
-|---|---|---|---|
-| **Point-to-Point** | One sender, one receiver (competing consumers possible) | AWS SQS, Azure Storage Queue, RabbitMQ queue | Command processing, task distribution, work queues |
-| **Publish-Subscribe** | One sender, N receivers | AWS SNS, Kafka topic, Google Pub/Sub topic, Azure Service Bus topic | Event notification, fan-out, audit logging |
-
-**Critical nuance**: SQS is point-to-point (one consumer wins per message). SNS is pub-sub (all subscribers receive every message). Kafka is pub-sub with consumer groups acting as point-to-point within the group. Choosing wrong here propagates through the entire system design.
-
-#### 3. Pipes and Filters
-The architectural backbone for processing pipelines. Each filter receives a message, transforms or enriches it, and passes it to the next pipe. Filters are independently deployable and scalable.
-
-**Cloud-native implementations**:
-- **Kafka Streams**: topology of processors connected via topics (pipes are topics, filters are processors)
-- **AWS Step Functions**: state machine where each state is a filter; pipes are transitions
-- **Apache Beam / Dataflow**: PTransform pipeline with PCollections as pipes
-- **AWS EventBridge Pipes**: source → optional filter → enrichment → target, natively
-
-**Why it matters**: Pipes and Filters is the mental model behind every data processing pipeline. When designing a pipeline in an interview, name the filters explicitly and reason about where failures should be handled.
-
-#### 4. Message Bus
-A shared communication backbone that decouples all senders from all receivers. Every service publishes to the bus; every service subscribes to what it needs. No direct service-to-service messaging.
-
-**Cloud-native implementations**:
-- **AWS EventBridge**: fully managed event bus with content-based routing rules; 90+ native integrations
-- **Azure Service Bus**: enterprise message broker with sessions, dead-lettering, scheduled delivery
-- **Google Cloud Pub/Sub**: global, durable, serverless pub-sub; at-least-once delivery
-- **Apache Kafka**: distributed log as message bus; persistent, replayable, partitioned
-- **NATS JetStream**: lightweight, cloud-native; lower operational overhead than Kafka
-
-**Cloud-native EIP mapping table**:
-
-| EIP concept | AWS | Azure | GCP | OSS |
-|---|---|---|---|---|
-| Point-to-Point Channel | SQS | Service Bus Queue | Pub/Sub (single subscriber) | RabbitMQ queue |
-| Pub-Sub Channel | SNS | Service Bus Topic | Pub/Sub Topic | Kafka topic |
-| Message Bus | EventBridge | Event Grid | Eventarc | Kafka + Schema Registry |
-| Dead Letter Channel | SQS DLQ | Service Bus DLQ | Pub/Sub dead-letter topic | Kafka DLQ topic |
-| Message Store | S3 + Athena | Event Hub Capture | BigQuery | EventStoreDB |
-| Wire Tap | CloudWatch Logs | Azure Monitor | Cloud Logging | Kafka Mirror |
-| Competing Consumers | SQS + Lambda/ECS | Service Bus + Functions | Pub/Sub + Cloud Run | RabbitMQ competing consumers |
-
----
-
-## Part 2 — Message Construction Patterns
-
-### Core Patterns
-
-**Command Message** — tells a service to do something specific. Has an expected outcome the sender cares about.
-- Cloud: SQS FIFO (ordered, deduplication ID), gRPC unary call with async response via reply queue
-- Rule: One and only one consumer should process a command. Use point-to-point channels.
-- Anti-pattern: publishing a command to a pub-sub topic where multiple consumers might act on it independently
-
-**Event Message** — records that something happened. The sender does not care who reacts or when.
-- Cloud: Kafka topic event, SNS notification, EventBridge event, CloudEvents envelope
-- Rule: Events should be immutable facts. Never update or delete an event; emit a new corrective event.
-- FAANG callout: LinkedIn's origin of Kafka was exactly this insight — the activity feed as an immutable log of events that any downstream system could consume independently.
-
-**Document Message** — carries a self-contained data payload. Common in data pipeline and ETL contexts.
-- Cloud: S3 object + S3 event notification; SQS message with S3 pointer (Claim Check pattern for large docs)
-- Rule: Keep message bodies small. For payloads >64KB (SQS limit is 256KB; SNS is 256KB), use the Claim Check.
-
-**Request-Reply** — synchronous-like interaction over an async channel. Sender includes a Reply-To address; receiver sends the response there.
-- Cloud: API Gateway → SQS → Lambda → response SQS queue → API Gateway WebSocket; gRPC bidirectional stream
-- Correlation Identifier: a UUID the sender attaches to the request; the receiver echoes it in the reply so the sender can match response to request
-- Modern form: this is how AWS API Gateway + SQS async invocation works for long-running processes
-
-**Message Expiration** — message has a TTL; if not consumed before expiry, it is discarded or moved to DLQ.
-- Cloud: SQS `MessageRetentionPeriod` (1 min–14 days); Kafka `log.retention.ms`; SNS TTL for mobile push
-- Use when: stale messages are worse than no messages (e.g., real-time price quotes, location updates)
-
-**Trade-off: synchronous request-reply vs. async correlation**:
-
-| Dimension | Synchronous (REST/gRPC) | Async correlation (queue + reply-to) |
+| Time | Read | You will be able to |
 |---|---|---|
-| Latency | Low (ms) | Higher (100ms–seconds) |
-| Temporal coupling | High — both services must be up | None — sender can be offline when reply arrives |
-| Client complexity | Simple | Must manage correlation state |
-| Failure handling | Connection timeout is clear | Must handle: no reply, late reply, partial failure |
-| Scalability | Bounded by server capacity | Naturally load-levelled by queue |
-| Use when | User-facing, response < 500ms required | Background jobs, payments, long workflows |
+| 60 sec | [The 60-second version](#the-60-second-version) | State the integration-style decision and the four primitives |
+| 10 min | [The 10-minute tour](#the-10-minute-tour) | Route a scenario to a style, a topology, and a reliability pattern |
+| 45 min | [The 45-minute defense](#the-45-minute-defense) | Defend choreography, orchestration, and delivery guarantees under follow-ups |
 
----
+## The 60-Second Version
 
-## Part 3 — Message Routing Patterns
+### The Problem the Book Answers
 
-### Content-Based Router
-Inspects the message and routes to one of N channels based on content.
+A function call becomes a network boundary: the callee may be down, the call may happen twice, the schema may drift, and the caller may wait forever. Synchronous calls turn that into coupled availability.
 
-- Cloud: **AWS EventBridge rules** — each rule is a content-based filter with targets; up to 300 rules/bus, 5 targets/rule
-- Cloud: **Kafka Streams `branch()` operator** — splits a stream into N sub-streams by predicate
-- Cloud: **SNS filter policies** — subscribe with a JSON filter; only matching messages are delivered
+### The Central Claim
 
-When to use: heterogeneous event types on a single channel where downstream processors are specialised.
+Integration style is the architectural decision; patterns are the vocabulary. Choose sync or async first, then topology, then delivery guarantee. Topology decides who owns routing, how consumers scale, and whether a new consumer needs a producer change.
 
-Anti-pattern: content-based routing on a field that changes frequently — the router becomes a coupling point to the domain model.
+### The Mechanism in Three Moves
 
-### Message Filter
-Passes only messages matching a predicate; discards the rest.
+1. **Choose the style.** Synchronous REST or gRPC when the user is waiting; a queue when work can wait; a log when replay matters; pub/sub for fire-and-forget fan-out.
+2. **Choose the contract and topology.** Point-to-point for commands, publish-subscribe for events; command, event, or document; a schema registry for evolution.
+3. **Make delivery safe.** At-least-once plus an idempotent receiver, a monitored dead-letter channel, and an outbox or saga where two writes must agree.
 
-- Cloud: **SNS subscription filter policy** (JSON attribute matching, up to 5 filter attributes); **Kafka consumer-side filtering** (poll + discard in consumer before processing)
-- Difference from CBR: CBR routes to *different* channels; Message Filter routes to *one* channel or discards
+### The Strongest Counterargument
 
-### Recipient List
-Sends a copy of the message to a dynamic list of recipients determined at runtime.
+The catalog is from 2003, written for brokers and SOAP. Some patterns are now platform features, and the product mapping ages badly. The decision order and failure catalogue survive, which is why cloud documentation still uses the names.
 
-- Cloud: **SNS fan-out** (one SNS topic → multiple SQS queues, each with a different subscriber); **EventBridge with multiple targets per rule**
-- Pattern variant: the recipient list is stored in a registry (DynamoDB) and the router looks up subscribers at routing time — useful for multi-tenant notification systems
+### One Sentence
 
-FAANG callout: Meta's notification system routes a single "activity event" to dozens of downstream consumers (push notification service, badge counter service, email digester, activity feed writer) via exactly this pattern. The fan-out at Meta's scale requires partitioned Kafka topics rather than SNS to handle the write throughput.
+Decide sync or async first, choose the channel topology second, and make every consumer safe to call twice.
 
-### Splitter
-Breaks a message containing multiple items into individual messages, one per item.
+> [!IMPORTANT]
+> No pattern fixes a wrong integration style. The style is the decision that is expensive to reverse.
 
-- Cloud: **Lambda** reading an SQS batch (up to 10,000 messages in a batch) and re-publishing each item individually; **Kafka Streams `flatMapValues()`**
-- Use when: upstream systems send bulk payloads (batch APIs, file ingestion) and downstream processors handle individual items
+### The Five Numbers That Matter
 
-### Aggregator
-Collects and correlates multiple related messages into a single combined message.
+| Number | Value | Why it matters |
+|---|---:|---|
+| Patterns | 65 | The catalog. The decision framework matters more than memorising all of it. |
+| Load-bearing primitives | 4 | Message, channel, pipes and filters, message bus. Every pattern builds on these. |
+| Channel topologies | 2 | Point-to-point or publish-subscribe. This choice propagates through the whole design. |
+| Delivery guarantees | 3 | At-most-once, at-least-once, exactly-once. The middle one is the default and forces idempotency. |
+| Payload ceiling | 256 KB | The SQS and SNS limit that forces the Claim Check pattern; Kafka's default is 1 MB. |
 
-- Cloud: **Kafka Streams windowed aggregation** (`windowedBy(TimeWindows.of(Duration.ofMinutes(5)))`) — aggregates events within a time window
-- Cloud: **AWS Step Functions Map + Wait-for-callback** — fan-out N parallel tasks, wait for all to complete, aggregate results
-- Cloud: **DynamoDB-based aggregator** — each incoming message updates a row; a condition expression triggers the completion action when all parts arrive
+## The Book's Operating Model
 
-Completion condition types:
-- **Time-based**: aggregate everything in the last 5 minutes (tumbling window)
-- **Count-based**: wait for exactly N messages
-- **Condition-based**: wait until a "done" message arrives or a specific predicate is true
+```mermaid
+flowchart LR
+    A[Integration need] -->|chooses style| B[Sync call or async message]
+    B -->|chooses topology| C[Point-to-point or pub-sub]
+    C -->|chooses contract| D[Command, event, or document]
+    D -->|adds reliability| E[Idempotent receiver and DLQ]
+    E -->|adds visibility| F[Wire tap and message store]
 
-### Resequencer
-Reorders out-of-order messages into the correct sequence before processing.
+    classDef client fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1
+    classDef write fill:#E8F5E9,stroke:#43A047,color:#1B5E20
+    classDef storage fill:#FFF3E0,stroke:#FB8C00,color:#E65100
+    classDef read fill:#F3E5F5,stroke:#8E24AA,color:#4A148C
+    classDef risk fill:#FFEBEE,stroke:#E53935,color:#B71C1C
 
-- Cloud: **Kafka partition ordering** — within a partition, messages are strictly ordered by offset; use a consistent partition key to guarantee ordering for a given entity
-- Cloud: **SQS FIFO** with message group ID — guarantees ordering within a group; different groups can process in parallel
-- When ordering breaks: network retries, parallel producers, consumer rebalancing in Kafka can all cause out-of-order delivery. Design consumers to be **order-tolerant** first; add resequencing only when strict ordering is proven necessary.
+    class A client
+    class B write
+    class C storage
+    class D read
+    class E risk
+    class F read
+```
 
-### Process Manager / Saga
-Coordinates a multi-step workflow where steps may span multiple services and time periods.
+The left-to-right order is the decision order, and each decision constrains the next. Blue is the requirement, green the style, orange the topology, purple the contract, red the reliability gate. Getting the style wrong cannot be repaired by a better router.
 
-- Cloud: **AWS Step Functions** — state machine with explicit states, transitions, error handling, and wait states; supports Standard (exactly-once, up to 1 year) and Express (at-least-once, up to 5 min) workflows
-- Cloud: **Temporal.io** (formerly Uber Cadence) — durable workflow execution with replay-based fault tolerance; the workflow code is Python/Go/Java with `await` semantics that survive process crashes
-- Cloud: **Conductor** (Netflix open-source) — JSON-defined workflow DSL, widely used at Netflix for media processing pipelines
+## The 10-Minute Tour
 
-**Deep-Dive: Choreography vs. Orchestration**
+| Cluster | Patterns | Question it answers |
+|---|---|---|
+| Primitives | Message types, channels, pipes and filters, bus | What is actually moving, and through what? |
+| Routing | Router, filter, recipient list, splitter, aggregator, resequencer, process manager | Which service handles this message, and in what order? |
+| Transformation | Translator, envelope, enricher, content filter, claim check, normalizer, canonical model | How does the message survive contact with another domain? |
+| Reliability | Competing consumers, durable subscriber, idempotent receiver, DLQ, transactional client | What happens on a duplicate, a failure, or a restart? |
+| Operations | Wire tap, message store, message history, control bus | How do you see and steer the system? |
 
-This is the most-examined EIP trade-off at principal engineer level:
+### Cluster 1 — The Four Primitives
+
+| Primitive | What it is | The decision it forces |
+|---|---|---|
+| Message | A discrete data packet | Command, event, or document, because each implies a different consumer contract |
+| Channel | The pipe the message travels through | Point-to-point or publish-subscribe |
+| Pipes and filters | Independently deployable processing stages | Where each failure is handled and retried |
+| Message bus | A shared backbone decoupling all senders from all receivers | Whether routing lives in the bus or in each service |
+
+| Message type | Semantics | Consumer contract | Cloud form |
+|---|---|---|---|
+| Command Message | "Do this thing" | Exactly one consumer must execute it | SQS FIFO, gRPC unary |
+| Event Message | "This thing happened" | Zero or more consumers react independently | Kafka topic, SNS, EventBridge |
+| Document Message | "Here is the data" | The consumer decides what to do | S3 event notification, Claim Check pointer |
+
+| Channel type | Semantics | Cloud form | Use when |
+|---|---|---|---|
+| Point-to-point | One sender, one receiver; competing consumers allowed | SQS, Azure Storage Queue, RabbitMQ queue | Command processing, task distribution |
+| Publish-subscribe | One sender, N receivers | SNS, Kafka topic, Pub/Sub topic, Service Bus topic | Event notification, fan-out, audit |
+
+The nuance that breaks designs: SQS is point-to-point, SNS is pub-sub, and Kafka is pub-sub with consumer groups acting point-to-point inside the group. Publishing a command to a topic lets several consumers execute it independently, which is the most common EIP anti-pattern in the book.
+
+CloudEvents is the modern event envelope: `specversion`, `type`, `source`, `id`, `time`, `datacontenttype`, `data`. EventBridge, Event Grid, and Eventarc accept it natively.
+
+### Cluster 2 — Routing and Workflow
+
+| Pattern | Mechanism | Cloud form | Misuse |
+|---|---|---|---|
+| Content-Based Router | Inspect content, send to one of N channels | EventBridge rules (300 per bus, 5 targets per rule), Kafka Streams `branch()` | Routing on a field that changes often, making the router a domain coupling point |
+| Message Filter | Pass matching messages, discard the rest | SNS filter policy (5 attributes), consumer-side filtering | Confusing it with a router; a filter does not choose a different channel |
+| Recipient List | Copy to a runtime list of recipients | SNS fan-out to SQS, EventBridge multiple targets | A static list that no one owns |
+| Splitter | One multi-item message into N messages | Lambda republishing SQS records, `flatMapValues()` | Splitting when the consumer needs the batch atomically |
+| Aggregator | N related messages into one | Kafka Streams windowed aggregation, Step Functions map and wait | No completion condition: time, count, or predicate |
+| Resequencer | Restore order before processing | Kafka partition key, SQS FIFO message group | Resequencing before making consumers order-tolerant |
+| Process Manager | Coordinate a multi-step, multi-service workflow | Step Functions, Temporal, Conductor | Using it for a two-step flow that one consumer handles |
+
+The most examined trade-off at principal level is choreography against orchestration.
 
 | Dimension | Choreography | Orchestration |
 |---|---|---|
-| **Coupling** | Services coupled only to events (loose) | Services coupled to orchestrator (tighter) |
-| **Visibility** | No single view of workflow state | Orchestrator holds full state; dashboards trivial |
-| **Failure handling** | Each service handles its own failures; compensations published as events | Orchestrator catches failures and drives compensations |
-| **Testing** | Hard — must simulate full event chain | Easier — mock the services, test the orchestrator |
-| **Team autonomy** | High — teams only need event schema | Lower — teams must implement callbacks/activities |
-| **Scalability** | Excellent — no central bottleneck | Orchestrator can become bottleneck at extreme scale |
-| **Debugging** | Hard — reconstruct state from event log | Easy — query orchestrator state directly |
-| **When to use** | Simple, well-understood flows; high team autonomy | Complex workflows; regulatory audit requirements; long-running (minutes to days) |
+| Coupling | Services know only events | Services know the orchestrator |
+| Visibility | No single view of workflow state | Full state in one place; dashboards are trivial |
+| Failure handling | Each service compensates by publishing events | Orchestrator drives compensation |
+| Testing | Hard; must simulate the event chain | Easier; mock services, test the orchestrator |
+| Team autonomy | High; teams need only the event schema | Lower; teams implement callbacks |
+| Scalability | Excellent; no central bottleneck | Orchestrator can bottleneck at extreme scale |
+| Debugging | Reconstruct state from the log | Query orchestrator state |
+| Use when | Simple, stable, high-volume reactions | Complex, long-running, audited workflows |
 
-**Recommendation**: Default to **orchestration for complex, long-running workflows** (payments, order fulfillment, document processing). Use **choreography for simple, stable, high-volume event reactions** (notification triggers, cache invalidation, audit logging).
+The recommendation: orchestration for payments, order fulfilment, and document processing; choreography for notification triggers, cache invalidation, and audit logging. Uber built Cadence, now Temporal, because choreography across 500+ microservices became undebuggable. Step Functions is the managed equivalent, with Standard workflows running up to 1 year and Express workflows up to 5 minutes.
 
-FAANG callout: Uber built Cadence (now open-sourced as Temporal) because choreography across 500+ microservices became undebuggable. The workflow code that looks synchronous but runs durably across crashes is the key innovation. Amazon's AWS Step Functions is the managed equivalent that's become the FAANG-adjacent default.
+> **Predict:** A five-step payment flow fails at step four. In choreography, where is the state of the workflow?
 
----
+<details>
+<summary>Reveal</summary>
 
-## Part 4 — Message Transformation Patterns
+Nowhere and everywhere. Each service holds its own local state, and the workflow state exists only as a reconstruction from the event log across five or more topics. That is exactly the debuggability problem that pushed Uber to a durable orchestrator.
 
-### Message Translator
-Converts a message from one format to another. The bridge between bounded contexts with different domain models.
+</details>
 
-- Cloud: **Kafka Connect Single Message Transform (SMT)** — applied inline on the Kafka Connect pipeline; zero custom code for common transforms (field rename, type cast, timestamp format)
-- Cloud: **AWS EventBridge Input Transformer** — JSON path extraction and template substitution before delivering to targets
-- Cloud: **Lambda transform layer** — for complex transformations; sits between source queue and destination queue
+### Cluster 3 — Contract and Transformation
 
-### Envelope Wrapper / Unwrapper
-Wraps a message in a standard envelope for transport, unwraps at destination.
+| Pattern | Mechanism | Cloud form | Failure it prevents |
+|---|---|---|---|
+| Message Translator | Convert one format to another | Kafka Connect SMT, EventBridge Input Transformer | Domain models leaking across bounded contexts |
+| Envelope Wrapper | Add transport metadata around the payload | CloudEvents, API Gateway mapping | Routing infrastructure parsing business payloads |
+| Content Enricher | Fetch and add external data | Lambda enricher, Kafka Streams stream-table join | A consumer calling a synchronous API in the hot path |
+| Content Filter | Remove sensitive or unnecessary fields | Lambda projection, `mapValues()` | PII reaching an analytics lake |
+| Claim Check | Replace a large payload with a pointer | S3 pointer `{bucket, key, checksum}` | Broker rejection above the size limit |
+| Normalizer | Route formats through translators to one shape | Schema Registry with Avro, Glue Schema Registry | Every consumer parsing every historical format |
+| Canonical Data Model | One shared model for the integration layer | Central schema plus translators | N×M translators becoming N+M |
 
-- Cloud: **CloudEvents** is the standardised envelope: `specversion`, `id`, `source`, `type`, `time`, `data`
-- Cloud: **API Gateway request/response mapping** — extracts the business payload from the HTTP envelope
-- Use when: routing infrastructure needs metadata (source, type, schema version) that the payload itself doesn't carry
-
-### Content Enricher
-Augments a message with additional data fetched from an external source.
-
-- Cloud: **Lambda enricher** — triggered by SQS, queries DynamoDB/RDS/external API, republishes enriched message to output topic
-- Cloud: **Kafka Streams `join()`** — stream-table join enriches every event with the latest state from a KTable (backed by a compacted topic)
-- Performance pattern: enrichment data should be in a fast, low-latency store (DynamoDB, Redis, local cache); never call a synchronous HTTP API from a Kafka consumer in the hot path
-
-### Content Filter
-Removes sensitive or unnecessary fields from a message before forwarding.
-
-- Cloud: **Lambda projection** — strip PII fields before publishing to a data lake topic; critical for GDPR compliance
-- Cloud: **Kafka Streams `.mapValues()` with field removal**
-- FAANG callout: At Stripe, payment event messages are passed through a content filter before being forwarded to analytics pipelines — CVV, full card numbers, and raw bank account numbers are stripped and replaced with tokenised references.
-
-### Claim Check
-Replaces a large message payload with a pointer (reference), stores the actual payload externally.
-
-- Cloud: **S3 pointer pattern** — producer writes payload to S3, publishes `{s3_bucket, s3_key, checksum}` to SQS/Kafka; consumer retrieves from S3
-- Size thresholds that force Claim Check: SQS max 256KB; SNS max 256KB; Kafka default `message.max.bytes` 1MB (configurable but costly to increase)
-- Design note: include the checksum (SHA-256 of the S3 object) in the message so consumers can verify integrity without trusting S3 alone
-
-### Normalizer
-Routes messages of different formats through a specific translator so all downstream consumers see a canonical format.
-
-- Cloud: **Confluent Schema Registry + Avro** — producers must register a schema; consumers read with schema evolution rules (BACKWARD, FORWARD, FULL compatibility)
-- Cloud: **AWS Glue Schema Registry** — same concept, native to AWS; supports Avro, JSON Schema, Protobuf
-- Schema evolution rules:
-  - **BACKWARD**: new schema can read old data (safe to update consumers first)
-  - **FORWARD**: old schema can read new data (safe to update producers first)
-  - **FULL**: both directions safe (most restrictive; required for long-lived, multi-version coexistence)
-
-### Canonical Data Model
-A shared, common data model for all messages flowing through an integration layer. Prevents N×M translator proliferation (N systems × M schemas → N×M translators; with CDM → N translators to CDM + M translators from CDM = N+M).
-
-**Schema versioning strategy** (critical for cloud-native):
+The canonical-model arithmetic is the argument: N systems and M schemas produce N×M translators; a shared model produces N translators into it and M translators out of it. Schema evolution has four strategies, each with a cost.
 
 | Strategy | Mechanism | Trade-off |
 |---|---|---|
-| Version in topic name | `orders-v1`, `orders-v2` | Simple; requires consumer migration to new topic; dual-write during cutover |
-| Version in message header | `schema-version: 2` | No topic migration; consumers must handle multiple versions in code |
-| Schema Registry compatibility | BACKWARD/FORWARD rules | Automated enforcement; break-the-build on incompatible schema change |
-| Field addition only (additive) | Never remove or rename; only add optional fields | Simplest operationally; eventually pollutes schema with legacy fields |
+| Version in topic name | `orders-v1`, `orders-v2` | Simple; needs consumer migration and dual-write during cutover |
+| Version in header | `schema-version: 2` | No topic migration; consumers handle several versions in code |
+| Registry compatibility | BACKWARD, FORWARD, FULL | Automated enforcement; an incompatible change breaks the build |
+| Additive only | Add optional fields; never remove or rename | Simplest operationally; the schema accumulates legacy fields |
 
-**Trade-off: schema enforcement location**:
+Compatibility direction matters: BACKWARD lets a new schema read old data, so update consumers first; FORWARD lets an old schema read new data, so update producers first; FULL is safe in both directions and is the requirement for long-lived coexistence. Claim Check thresholds: SQS and SNS cap at 256 KB, Kafka's default `message.max.bytes` is 1 MB, and the message should carry a SHA-256 checksum so the consumer does not have to trust the object store alone.
 
-| Location | Pros | Cons |
-|---|---|---|
-| At producer (Schema Registry) | Catches bad data at source; consumers always get valid messages | Requires schema registration; deployment friction |
-| At consumer | Flexible; consumer decides what's valid | Bad data propagates to all consumers before rejection |
-| At schema registry (central) | Single source of truth; automated compatibility checks | Operational dependency; registry availability affects all producers |
+### Cluster 4 — Reliability and Operations
 
----
-
-## Part 5 — Messaging Endpoint Patterns
-
-### Competing Consumers
-Multiple consumer instances read from the same queue; each message goes to exactly one consumer. Natural load balancing.
-
-- Cloud: **SQS + Lambda** — Lambda automatically scales consumers based on queue depth; up to 1,000 concurrent Lambda functions per queue
-- Cloud: **SQS + ECS/Fargate** — auto-scaling group based on `ApproximateNumberOfMessagesVisible` CloudWatch metric
-- Cloud: **Kafka consumer group** — within a consumer group, each partition is assigned to exactly one consumer; scale consumers up to the number of partitions
-- Kafka scaling constraint: you cannot have more active consumers than partitions. Over-provisioning consumers wastes resources. Design partition count based on peak throughput / per-consumer throughput.
-
-### Durable Subscriber
-Consumer can go offline and receive messages sent during its absence when it reconnects.
-
-- Cloud: **Kafka with committed offsets** — consumer group offset is stored in `__consumer_offsets`; consumer can restart and resume from last committed offset
-- Cloud: **SQS queue** — messages persist for up to 14 days; consumer restarts read from head of queue
-- Cloud: **SNS + SQS subscription** — SNS is not durable (fire-and-forget); add SQS in front of each subscriber for durability
-
-### Idempotent Receiver
-Consumer can safely receive and process the same message more than once without producing incorrect results.
-
-This is the most important correctness pattern in distributed messaging. All at-least-once systems deliver duplicates eventually.
-
-**Implementation patterns**:
-
-| Mechanism | How it works | Cloud implementation | Trade-off |
-|---|---|---|---|
-| **Idempotency key + DB** | Store processed message IDs; check before processing | DynamoDB conditional write (`attribute_not_exists(messageId)`) | Adds DB read/write per message; scales linearly |
-| **Redis SETNX** | Set-if-not-exists with TTL; returns false if already processed | `SET messageId "1" NX EX 86400` | Fast (sub-ms); TTL-based; loses durability if Redis restarts |
-| **Database upsert** | INSERT ... ON CONFLICT DO NOTHING | PostgreSQL `ON CONFLICT DO NOTHING` | DB-native; safe; slightly slower than Redis |
-| **Outbox deduplication** | Outbox records keyed by idempotency ID; duplicate writes are no-ops | DynamoDB with partition key = idempotency_key | Combines with Transactional Outbox for full exactly-once |
-
-**Delivery semantics comparison**:
+Delivery semantics decide what "safe" means.
 
 | Guarantee | What it means | Risk | Cloud default |
 |---|---|---|---|
-| **At-most-once** | May lose messages; never duplicates | Data loss | SNS (without SQS buffer) |
-| **At-least-once** | May duplicate messages; never loses | Double processing | SQS, Kafka (default) |
-| **Exactly-once** | No loss, no duplicates | Highest complexity | Kafka EOS transactions; SQS FIFO + deduplication ID |
+| At-most-once | May lose, never duplicates | Data loss | SNS without an SQS buffer |
+| At-least-once | May duplicate, never loses | Double processing | SQS, Kafka default |
+| Exactly-once | No loss, no duplicates | Highest complexity | Kafka EOS, SQS FIFO with deduplication ID |
 
-FAANG callout: Stripe's idempotency key system is the gold standard. Every API call accepts an `Idempotency-Key` header; Stripe stores the key + response in a distributed cache. Duplicate requests return the cached response. The key expires after 24 hours. Internally, payment processing uses exactly-once Kafka semantics (EOS) across the critical path.
+At-least-once is the default, so the idempotent receiver is the most important correctness pattern in the book.
 
-### Dead Letter Channel
-Holds messages that could not be processed after N retries. Prevents poison pill messages from blocking the main channel.
-
-- Cloud: **SQS DLQ** — configure `maxReceiveCount` (e.g., 3); after 3 failed receives the message moves to the DLQ. SQS DLQ is just another SQS queue.
-- Cloud: **Kafka DLQ topic** — application-level; consumer catches exception and manually publishes to a `topic-name.DLQ` topic with error metadata
-- Cloud: **EventBridge Archive** — failed events are archived and can be replayed; useful for debugging routing rule failures
-
-**DLQ operational requirements** (often missed in interviews):
-- DLQ must be monitored with an alarm (CloudWatch metric: `ApproximateNumberOfMessagesNotVisible` > 0)
-- Messages in DLQ must carry context: original topic, exception type, stack trace, timestamp
-- DLQ must have a remediation process: re-drive manually after bug fix, or route to human review for business errors vs. technical errors
-
-### Transactional Client
-Ensures that message publish and database write are atomic — either both happen or neither does.
-
-- Cloud: **Kafka exactly-once semantics (EOS)** — producer uses transactions: `beginTransaction()` → write to topic → update offset → `commitTransaction()`. Atomic across topic partitions.
-- Cloud: **Transactional Outbox** (see Part 6) — write to DB and outbox table in one DB transaction; separate process publishes from outbox to Kafka
-
----
-
-## Part 6 — System Management Patterns
-
-### Wire Tap
-Inserts a non-intrusive tap into a message channel to copy messages to a secondary channel for monitoring, debugging, or auditing — without modifying the main flow.
-
-- Cloud: **Kafka MirrorMaker 2** — replicates topics to a separate monitoring cluster; no impact on producers/consumers
-- Cloud: **CloudWatch Logs subscription filter** — streams logs matching a pattern to a Lambda for real-time analysis
-- Cloud: **Datadog log pipeline** — ingest SQS/Kafka messages via forwarder; apply parsing rules; route to dashboards
-- FAANG callout: At Google, every Pub/Sub subscription can have a "dead-letter topic" which acts as a wire tap for failed messages. At Meta, Scribe (the internal logging system) acts as a wire tap for every service's message flow.
-
-### Message Store
-Persists messages to a queryable store for auditing, replay, and debugging.
-
-- Cloud: **Kafka as the system of record** — the log IS the message store; consumers can reset offsets and replay any window of history
-- Cloud: **EventStoreDB** — purpose-built event store; supports projections (live queries over the event stream)
-- Cloud: **S3 + Athena** — archive Kafka topics to S3 via Kafka Connect S3 Sink; query with Athena SQL for audit reports
-- Design insight: in event-sourced systems, the Message Store is the primary data store — read models are derived from it, not the source of truth
-
-### Message History
-Tracks which systems a message has passed through, useful for debugging multi-hop pipelines.
-
-- Cloud: **Distributed tracing** — W3C TraceContext standard (`traceparent` header); each service in the chain adds a span; Jaeger/AWS X-Ray/Zipkin reconstruct the full path
-- Cloud: **Structured logging with correlation ID** — every log line includes `traceId` and `spanId`; CloudWatch Insights query reconstructs the path
-- Implementation: propagate `X-Correlation-ID` and `X-Request-ID` headers through every service-to-service call and every message header
-
-### Control Bus
-A separate management channel for controlling message infrastructure — pause/resume consumers, change routing rules, update configuration — without redeploying.
-
-- Cloud: **Kubernetes ConfigMap + automatic reload** — update ConfigMap; Reloader sidecar (Stakater) restarts the pod; consumer picks up new config
-- Cloud: **AWS AppConfig / LaunchDarkly feature flags** — change routing rules or consumer behaviour at runtime without deployment
-- Cloud: **Kafka Admin API** — increase partition count, change consumer group offsets, pause consumer groups programmatically
-
----
-
-## Part 7 — Cloud-Native Patterns Beyond the Original Book
-
-These patterns emerged post-2003 and solve integration problems the original EIP addressed differently. Each one deserves a position in your pattern vocabulary.
-
-| Pattern | Problem solved | Cloud implementation | Key trade-off | Cross-link |
-|---|---|---|---|---|
-| **Transactional Outbox** | Dual-write: DB + message broker atomicity | DB outbox table + Debezium CDC or polling publisher | CDC (near-real-time, DB-coupled) vs. polling (simple, latency) | [LLD/design-patterns/modern/28-outbox-pattern.md](../../LLD/design-patterns/modern/28-outbox-pattern.md) |
-| **Inbox Pattern** | Exactly-once consumption | DB inbox table keyed by message ID; idempotent insert | Storage overhead; polling cost | Pair with Outbox for end-to-end exactly-once |
-| **Event Sourcing** | Audit trail, temporal query, replayability | EventStoreDB, Kafka + snapshot store | Storage growth; snapshot management; eventual read model | [LLD/design-patterns/modern/31-domain-events.md](../../LLD/design-patterns/modern/31-domain-events.md) |
-| **CQRS** | Read/write scaling asymmetry | Separate command (write) and query (read) models; read model updated by events | Eventual consistency; increased code complexity | [LLD/design-patterns/modern/25-cqrs.md](../../LLD/design-patterns/modern/25-cqrs.md) |
-| **Saga (choreography)** | Distributed transaction without 2PC, choreography style | Kafka events + compensating event handlers per service | Hard to debug; compensations must be idempotent | [LLD/design-patterns/modern/26-saga.md](../../LLD/design-patterns/modern/26-saga.md) |
-| **Saga (orchestration)** | Distributed transaction with visible workflow state | AWS Step Functions, Temporal.io | Orchestrator = coupling point; central failure point | [LLD/design-patterns/modern/26-saga.md](../../LLD/design-patterns/modern/26-saga.md) |
-| **Change Data Capture (CDC)** | Treat DB writes as events without app changes | Debezium → Kafka; AWS DMS → Kinesis | Schema dependency on DB internals; binlog access required | Pairs with Transactional Outbox |
-| **Sidecar / Service Mesh** | Cross-cutting messaging concerns (retries, circuit breaking, mTLS) without app code | Envoy proxy (Istio, Linkerd) as sidecar | Operational complexity; latency overhead (~1ms per hop) | Referenced in management patterns |
-
-### Transactional Outbox — Architecture Detail
-
-The dual-write problem is one of the most common correctness bugs in microservices:
-
-```
-// WRONG — not atomic: DB write can succeed, Kafka publish can fail
-db.save(order)
-kafka.publish("orders", orderEvent)  // ← this can fail silently
-
-// RIGHT — Transactional Outbox
-BEGIN TRANSACTION
-  db.save(order)
-  db.save(outbox_table, {id: uuid, topic: "orders", payload: orderEvent, sent: false})
-COMMIT
-// Separate outbox publisher reads unsent rows and publishes to Kafka
-// Marks sent=true only after Kafka ACK
-```
-
-**CDC vs. polling publisher**:
-
-| Approach | Latency | Complexity | DB coupling |
+| Mechanism | How it works | Cloud implementation | Trade-off |
 |---|---|---|---|
-| Polling publisher (SELECT WHERE sent=false) | 100ms–1s (configurable) | Low — simple SQL query | Minimal |
-| CDC via Debezium (reads DB binlog) | <100ms | High — Debezium cluster, connector config | High — tied to DB engine and binlog format |
+| Idempotency key plus database | Store processed IDs; check before work | DynamoDB conditional write `attribute_not_exists(messageId)` | One read and write per message |
+| Redis SETNX | Set if absent with a TTL | `SET messageId "1" NX EX 86400` | Sub-millisecond; loses durability on restart |
+| Database upsert | Insert, ignore conflict | PostgreSQL `ON CONFLICT DO NOTHING` | Native and safe; slightly slower |
+| Outbox deduplication | Key outbox rows by idempotency ID | DynamoDB partition key = idempotency key | Combines with the outbox for end-to-end exactly-once |
 
-Use polling for most cases. Use CDC when latency < 100ms is required or when you cannot modify the application to write to an outbox table.
+Stripe is the reference implementation: every API call accepts an `Idempotency-Key`, the key and response are cached, duplicates return the cached response, and the key expires after 24 hours. Its critical payment path uses Kafka exactly-once semantics.
 
-### Change Data Capture — Architecture Detail
+The rest of the reliability layer:
 
-CDC treats the database transaction log (MySQL binlog, Postgres WAL, MongoDB oplog) as a stream of change events.
-
-**Debezium → Kafka architecture**:
-```
-PostgreSQL WAL → Debezium Connector → Kafka topic (db.schema.table)
-                                            ↓
-                               Downstream consumers (search index, cache, analytics)
-```
-
-**When CDC beats the Outbox pattern**:
-- Legacy systems where you cannot modify application code
-- Strict latency requirements (<100ms end-to-end)
-- Migration scenarios where you need to replicate an existing database to a new service
-
-**When CDC fails**:
-- Tables without a primary key (CDC cannot track row identity)
-- DDL changes (schema migrations can break the CDC connector)
-- High write volume (binlog shipping can lag behind during write bursts)
-
----
-
-## Part 8 — Integration Style Decision Framework
-
-Before choosing any EIP pattern, choose the integration style. This decision is architectural and hard to reverse.
-
-### The Fundamental Choice
-
-```
-Do you need a synchronous response within the request lifetime?
-  YES → REST/HTTP or gRPC
-  NO  → Do you need message persistence/replay?
-          YES → Event Streaming (Kafka)
-          NO  → Do you need workflow/retry management?
-                  YES → Async Messaging (SQS/Service Bus)
-                  NO  → Pub/Sub (SNS/EventBridge) for fire-and-forget notification
-```
-
-### Comparison Table
-
-| Dimension | REST/HTTP | gRPC | Async Messaging (Queue) | Event Streaming (Kafka) |
-|---|---|---|---|---|
-| **Coupling** | Temporal + runtime | Temporal + proto contract | Temporal only | Fully decoupled |
-| **Latency** | Low (10–100ms) | Very low (1–10ms) | Medium (100ms–1s) | Variable (ms–s) |
-| **Throughput** | Medium (10K–100K RPS) | High (100K+ RPS) | High (100K msg/s per queue) | Extreme (1M+ msg/s) |
-| **Ordering** | None guaranteed | None guaranteed | FIFO (within group) | Partition-ordered |
-| **Delivery guarantee** | At-most-once | At-most-once | At-least-once (configurable) | At-least-once / EOS |
-| **Replay** | No | No | Limited (DLQ only) | Yes (full retention window) |
-| **Backpressure** | Client waits; timeout | Client waits; timeout | Queue absorbs bursts | Consumer lag metric |
-| **Schema evolution** | OpenAPI / Swagger | Protobuf backward compat | Manual / Schema Registry | Schema Registry (Avro) |
-| **Observability** | Request logs, spans | Request logs, spans | Queue depth metrics | Consumer lag metrics |
-| **Use when** | User-facing, CRUD, sync response required | Low-latency internal service RPC | Workflows, retries, fan-out, task queues | Audit trail, analytics, replayable streams, event sourcing |
-| **Avoid when** | Async OK; high throughput needed | External/public API | Strict ordering required at high scale | Simple fire-and-forget notification |
-
-### Service-to-Service Integration: The Decision Matrix
-
-| Scenario | Recommended style | Key reason |
+| Pattern | Mechanism | Operational requirement |
 |---|---|---|
-| User-facing API call needing immediate response | REST/gRPC | User is waiting; latency matters |
-| Order placement → inventory check → payment | Saga (orchestration) + async | Multi-step; failure compensation needed |
-| New user created → send welcome email | Event (pub-sub) → async consumer | Email is best-effort; temporal decoupling desired |
-| Image upload → thumbnail generation | Queue (point-to-point) + Competing Consumers | Variable load; retries needed; exactly-one processing |
-| Audit log of all user actions | Event streaming (Kafka) | Replay; multi-consumer; long retention |
-| Database → search index sync | CDC (Debezium) + Kafka | Source of truth is DB; no app change needed |
-| IoT sensor → real-time dashboard | Event streaming + windowed aggregation | High volume; time-series aggregation |
-| Payment across 3 services | Saga + Transactional Outbox + Idempotent Receiver | Atomicity; exactly-once; compensation |
+| Competing Consumers | N consumers on one queue; each message goes to one | Scale to the partition count, not past it |
+| Durable Subscriber | Consumer can go offline and resume | Kafka committed offsets; SQS retention of 1 minute to 14 days |
+| Dead Letter Channel | Park messages after N failed receives | Alarm on depth; carry topic, exception, timestamp; define re-drive |
+| Transactional Client | Publish and database write agree | Kafka transactions, or the outbox table |
+| Wire Tap | Copy traffic without touching the main flow | MirrorMaker, CloudWatch subscription filters |
+| Message Store | Persist for audit and replay | Kafka retention, EventStoreDB, S3 plus Athena |
+| Message History | Track the path a message took | W3C `traceparent`, correlation IDs, X-Ray or Jaeger |
+| Control Bus | Change routing or pause consumers without redeploy | ConfigMap plus reload, feature flags, Kafka Admin API |
 
----
+The DLQ detail interviewers probe: the queue is not a fix, it is an inbox. A DLQ with no alarm, no context, and no re-drive process is a silent data-loss channel. SQS moves a message after `maxReceiveCount` failed receives, commonly 3; Kafka needs an application-level publisher to a `.DLQ` topic; EventBridge Archive keeps failed events for replay.
 
-## Part 9 — FAANG Interview Application
+### Cluster 5 — Patterns After the Book
 
-### Scenario 1: Notification System for 100M Users
+| Pattern | Problem solved | Implementation | Trade-off |
+|---|---|---|---|
+| Transactional Outbox | Database write and publish must agree | Outbox table plus CDC or a polling publisher | CDC is fast and DB-coupled; polling is simple and slower |
+| Inbox | Exactly-once consumption | Inbox table keyed by message ID | Storage and polling cost |
+| Event Sourcing | Audit, temporal query, replay | EventStoreDB, Kafka plus snapshots | Storage growth and snapshot management |
+| CQRS | Read and write scale differently | Separate write model and event-updated read model | Eventual consistency and code complexity |
+| CDC | Turn database writes into events without app changes | Debezium to Kafka, DMS to Kinesis | Depends on binlog format and table keys |
+| Sidecar | Cross-cutting messaging concerns without app code | Envoy in Istio or Linkerd | Operational complexity and about 1 ms per hop |
 
-**Applicable patterns**: Recipient List + Competing Consumers + Dead Letter Channel + Message Expiration + Claim Check (for large push payloads)
+The dual-write bug is the reason the outbox exists: `db.save(order)` then `kafka.publish(...)` is not atomic, and the publish can fail silently after the database commits. The fix writes the order and an outbox row in one transaction; a separate publisher reads unsent rows and marks them sent only after the broker acknowledges. Polling costs 100 ms to 1 s of latency and little complexity; CDC costs under 100 ms and a Debezium cluster tied to the database engine. Use polling by default, CDC when the latency budget is under 100 ms or the application cannot be changed.
 
-**Pattern sequence**:
-1. Activity event published to EventBridge (event message)
-2. EventBridge rule fans out via Recipient List to: push notification SQS, email SQS, in-app badge SQS
-3. Each SQS queue drives Competing Consumers (Lambda auto-scaled)
-4. Push notification messages have TTL (Message Expiration) — stale notifications are worse than none
-5. Failed deliveries after 3 retries go to DLQ with alarm
+CDC fails on tables without a primary key, on DDL changes that break the connector, and under write bursts that outrun binlog shipping.
 
-**Trade-off to discuss**: Why SQS fan-out via SNS rather than direct Kafka? At 100M users with notification bursts (e.g., breaking news), SQS + Lambda is operationally simpler and handles the bursty pattern better than Kafka consumers that need pre-provisioned partitions.
+<details>
+<summary>Reference index — 40 patterns named in the summary</summary>
 
-FAANG context: Meta's notification system delivers ~10 billion notifications/day. The fan-out layer uses a Recipient List pattern across hundreds of notification types. At that scale, they use custom queue infrastructure rather than SQS, but the pattern is identical.
+#### Message construction
 
----
+**Command Message.** "Do this thing," with an outcome the sender cares about. One and only one consumer should execute it, so use a point-to-point channel. SQS FIFO gives ordering and a deduplication ID; gRPC gives a unary call with an asynchronous reply queue. Publishing a command to a topic is the anti-pattern.
 
-### Scenario 2: Payment Processing System
+**Event Message.** "This thing happened." The sender does not care who reacts. Events are immutable facts: never update or delete one, emit a corrective event. LinkedIn's activity feed, the origin of Kafka, was exactly this insight.
 
-**Applicable patterns**: Saga (orchestration) + Transactional Outbox + Idempotent Receiver + Dead Letter Channel + Correlation Identifier
+**Document Message.** A self-contained payload, common in ETL and data pipelines. S3 objects with event notifications are the canonical form. Keep bodies small; above 64 KB, and certainly above the 256 KB SQS and SNS limits, use Claim Check.
 
-**Pattern sequence**:
-1. Payment command received → write to DB + outbox (Transactional Outbox) in one DB transaction
-2. Outbox publisher reads and publishes `PaymentInitiated` event to Kafka
-3. Step Functions orchestrator starts Saga: call fraud service → reserve inventory → debit account → send receipt
-4. Each step is an Idempotent Receiver (idempotency key = payment_id + step_name in DynamoDB)
-5. Any step failure triggers compensating transactions in reverse order
-6. Correlation Identifier (payment_id) propagates through all events and distributed traces
+**Request-Reply.** A synchronous-looking exchange over an asynchronous channel. The requester sets a reply-to address; the responder sends the result there. Correlation Identifier is the UUID that lets the requester match reply to request. This is how API Gateway plus SQS handles long-running invocations.
 
-**Trade-off to discuss**: Why orchestration over choreography for payments?
-- Payments require strict auditability — regulators need a complete view of the workflow state
-- Compensation logic is complex and must be explicitly managed
-- Step Functions provides a visual workflow diagram + execution history (compliance audit trail)
-- Choreography would require reconstructing workflow state from scattered events across 5+ topics
+**Correlation Identifier.** A UUID attached to a request and echoed in the reply, or propagated through every event and trace so a multi-step workflow can be reconstructed.
 
-FAANG context: Stripe uses a combination of orchestration (for the payment lifecycle) and choreography (for downstream reactions like invoice generation, webhook delivery). The payment saga itself is orchestrated; the downstream effects are choreographed.
+**Message Expiration.** A TTL after which the message is discarded or dead-lettered. SQS `MessageRetentionPeriod` runs from 1 minute to 14 days; Kafka uses `log.retention.ms`. Use it when a stale message is worse than no message, such as price quotes or location updates.
 
----
+#### Channels
 
-### Scenario 3: Order Management System
+**Point-to-Point Channel.** One sender, one receiver, with competing consumers allowed. SQS, Azure Storage Queue, RabbitMQ. Use it for commands and task distribution.
 
-**Applicable patterns**: Process Manager + Competing Consumers + Claim Check + Splitter + Aggregator
+**Publish-Subscribe Channel.** One sender, N independent receivers. SNS, Kafka topics, Pub/Sub, Service Bus topics. Use it for events, fan-out, and audit.
 
-**Pattern sequence**:
-1. Bulk order upload (CSV) → S3; S3 event triggers Lambda (Document Message + Claim Check)
-2. Lambda reads CSV, Splitter publishes one `OrderLine` event per row to SQS
-3. Competing Consumers (ECS workers) process each OrderLine independently
-4. Aggregator (DynamoDB-based) waits for all lines of an order to complete before emitting `OrderComplete` event
-5. Process Manager (Step Functions) handles the order lifecycle: pending → validated → allocated → shipped → delivered
+**Message Bus.** A shared backbone: every service publishes, every service subscribes to what it needs, and no service calls another directly. EventBridge offers 90+ native integrations; Kafka is the replayable log version; NATS JetStream trades ecosystem for lower operational overhead.
 
-**Claim Check specifics**: CSV could be 10MB; SQS limit is 256KB. Pattern: S3 upload → SQS message `{s3_bucket, s3_key, order_id, row_count}`.
+**Pipes and Filters.** Independently deployable stages connected by channels. Kafka Streams makes topics the pipes and processors the filters; Step Functions makes transitions the pipes; Beam calls them PTransforms and PCollections; EventBridge Pipes chains source, filter, enrichment, and target natively. Name the filters explicitly and say where each failure is handled.
 
----
+**Dead Letter Channel.** Holds messages that failed N receives so a poison pill cannot block the main channel. SQS moves after `maxReceiveCount` (commonly 3); Kafka needs an application-level `.DLQ` topic; EventBridge Archive replays failed rule invocations. Operate it with an alarm on depth, such as `ApproximateNumberOfMessagesNotVisible`, and carry the original topic, exception, and timestamp in the message.
 
-### Scenario 4: Real-Time Analytics Pipeline
+**Durable Subscriber.** A consumer that goes offline and still receives what was sent. Kafka committed offsets in `__consumer_offsets`, SQS retention up to 14 days, SNS plus an SQS buffer because SNS alone is fire-and-forget.
 
-**Applicable patterns**: Pipes and Filters + Splitter + Aggregator + Wire Tap + Content Filter
+#### Routing
 
-**Pattern sequence**:
-1. Raw clickstream events arrive at Kafka `raw-events` topic (high volume, unvalidated)
-2. Filter stage: invalid/bot events removed (Message Filter); published to `validated-events`
-3. Content Filter: PII stripped before forwarding to analytics store
-4. Wire Tap: copy of all events mirrored to S3 for cold storage audit (Kafka Connect S3 Sink)
-5. Splitter: each click event split into: page-view event, session-update event, conversion event
-6. Aggregator: Kafka Streams windowed aggregation computes 1-min, 5-min, 1-hr bucketed metrics
-7. Results published to `metrics` topic → consumed by dashboard service
+**Content-Based Router.** Inspects the message and sends it to one of N channels. EventBridge rules, Kafka Streams `branch()`, SNS filter policies. Do not route on a field that changes often, or the router becomes a coupling point to the domain model.
 
-FAANG context: LinkedIn's analytics pipeline processes 5+ trillion events/day. The Pipes and Filters model is implemented as a Kafka Streams topology. Each filter is an independently deployable microservice. Wire Tap to HDFS (Hadoop) provides the cold-path audit store.
+**Message Filter.** Passes messages that match a predicate and discards the rest. One channel in, one channel out, unlike a router.
 
----
+**Recipient List.** Copies the message to a runtime list of recipients. SNS to N SQS queues, or EventBridge with multiple targets. The list can live in a registry such as DynamoDB, which is how multi-tenant notification systems fan out. Meta routes one activity event to push, badge, email, and feed consumers this way, at a scale that needs partitioned Kafka rather than SNS.
 
-### Scenario 5: Distributed Search Index
+**Splitter.** One message with N items becomes N messages. A Lambda reads a batch from SQS and republishes each item; `flatMapValues()` does it in Kafka Streams. Use it when upstream sends bulk payloads and downstream works per item.
 
-**Applicable patterns**: Event Sourcing + CQRS + Content Enricher + Normalizer
+**Aggregator.** Collects related messages into one, and needs a completion condition: time-based tumbling window, exact count, or a predicate or "done" message. Kafka Streams windowed aggregation, Step Functions map-and-wait, or a DynamoDB row updated per part.
 
-**Pattern sequence**:
-1. Product catalog updates published as events (Event Sourcing) to `product-events` Kafka topic
-2. Search indexer consumes events, enriches with category taxonomy (Content Enricher from DynamoDB)
-3. Normalizer applies schema validation via Confluent Schema Registry (all events must match `Product-v2` Avro schema)
-4. CQRS: write model = relational DB; read model = Elasticsearch (updated by event consumer)
-5. Search query hits Elasticsearch directly (read path decoupled from write path)
+**Resequencer.** Restores order before processing. Kafka gives order within a partition through the offset; SQS FIFO gives it within a message group. Retries, parallel producers, and rebalancing break ordering, so make consumers order-tolerant first and resequence only when order is proven necessary.
 
-Trade-off: Elasticsearch is eventually consistent with the write DB. For search, this is acceptable. For inventory (is this item actually in stock?), you must hit the read model with a fresher consistency guarantee or accept the eventual consistency gap.
+**Process Manager (Saga).** Coordinates steps across services and time. Step Functions gives explicit states, transitions, retries, and wait states; Temporal gives durable workflow code that survives process crashes; Conductor gives a JSON workflow DSL. The saga replaces two-phase commit with local transactions plus compensating actions, so the complexity moves from lock management to compensation design.
 
----
+#### Transformation
 
-## Part 10 — Quick-Reference Cheat Sheet
+**Message Translator.** Converts between formats at a bounded-context boundary. Kafka Connect single-message transforms handle field renames, casts, and timestamp formats with no custom code; EventBridge Input Transformer does JSON-path extraction and templating; a Lambda handles the rest.
 
-| Pattern | One-liner |
+**Envelope Wrapper and Unwrapper.** Wraps the payload in transport metadata and removes it at the destination. CloudEvents is the standard envelope; API Gateway request mapping is the HTTP version. Use it when routing needs source, type, or schema version that the payload does not carry.
+
+**Content Enricher.** Adds data from another source. A Lambda enriches from DynamoDB, RDS, or an API; a Kafka Streams stream-table join enriches every event from a compacted KTable. Keep enrichment data in a low-latency store; never call a synchronous API from a consumer in the hot path.
+
+**Content Filter.** Removes sensitive or unnecessary fields. At Stripe, payment events pass through a filter that strips CVV, full card numbers, and raw bank account numbers and replaces them with tokenised references before analytics sees them.
+
+**Claim Check.** Replaces a large payload with a pointer and stores the payload externally. The producer writes to S3 and publishes `{bucket, key, checksum}`; the consumer fetches it. The checksum lets the consumer verify integrity without trusting the store alone.
+
+**Normalizer.** Routes each input format through the right translator so every consumer sees one canonical shape. Schema Registry with Avro, Glue Schema Registry with Avro, JSON Schema, or Protobuf.
+
+**Canonical Data Model.** One shared model for the integration layer, which turns N×M translators into N+M. Enforce it with a registry; the alternative is a translator per pair, which nobody maintains.
+
+#### Endpoints
+
+**Competing Consumers.** Multiple instances read one queue and each message goes to exactly one, giving natural load balancing. SQS plus Lambda scales on queue depth, up to 1,000 concurrent functions per queue; SQS plus ECS scales on `ApproximateNumberOfMessagesVisible`; a Kafka consumer group assigns each partition to one consumer. You cannot have more active consumers than partitions, so size partitions from peak throughput.
+
+**Idempotent Receiver.** A consumer that can process the same message twice without a wrong result. The four implementations are the idempotency key with a conditional write, Redis SETNX with a TTL, a database upsert, and an outbox keyed by idempotency ID.
+
+**Transactional Client.** Makes publish and database write atomic. Kafka transactions wrap topic writes and offset commits; the transactional outbox moves the atomicity into one database transaction and publishes afterwards.
+
+#### System management
+
+**Wire Tap.** A non-intrusive copy of the message stream for monitoring or audit. MirrorMaker replicates to a monitoring cluster; CloudWatch subscription filters stream matching logs; Datadog forwards and parses. Google exposes a dead-letter topic per subscription; Meta's Scribe taps every service's message flow.
+
+**Message Store.** A queryable persistence layer for audit, replay, and debugging. Kafka itself can be the store; EventStoreDB adds projections; S3 plus Athena archives topics for SQL audit. In an event-sourced system the store is the primary data store, and read models are derived from it.
+
+**Message History.** Tracks which systems a message passed through. W3C TraceContext (`traceparent`), `X-Correlation-ID` and `X-Request-ID` on every call and message header, and Jaeger, X-Ray, or CloudWatch Insights to reconstruct the path.
+
+**Control Bus.** A separate channel for operating the messaging system: pause consumers, change routing, update configuration. ConfigMap plus a reloader, feature flags such as AppConfig or LaunchDarkly, or the Kafka Admin API.
+
+#### Modern additions
+
+**Transactional Outbox.** One transaction writes the business row and an outbox row; a publisher sends unsent rows and marks them after the broker acknowledges. Never dual-write.
+
+**Inbox Pattern.** A table keyed by message ID makes consumption idempotent and, paired with the outbox, gives end-to-end exactly-once.
+
+**Event Sourcing.** Persist the sequence of events as the source of truth and derive state from it. Gives audit and temporal query; costs storage growth and snapshot management. The repository's [domain events](../../LLD/design-patterns/modern/31-domain-events.md) page covers the modelling detail.
+
+**CQRS.** Separate the write model from the read model and update the read side from events. Gives independent scaling; costs eventual consistency and code complexity.
+
+**Saga, choreography and orchestration.** Local transactions plus compensations replace two-phase commit. Choreography publishes compensating events; orchestration drives them from a process manager.
+
+**Change Data Capture.** Treats the database log (MySQL binlog, Postgres WAL, MongoDB oplog) as an event stream. Debezium ships it to Kafka. It beats the outbox when the application cannot change or latency must be under 100 ms; it fails on keyless tables, DDL churn, and write bursts.
+
+**Sidecar and Service Mesh.** Move retries, circuit breaking, and mTLS out of application code and into a proxy such as Envoy. Costs operational complexity and about 1 ms per hop.
+
+</details>
+
+<details>
+<summary>Reference tables — cloud mapping, style comparison, interview mapping</summary>
+
+**Cloud-native mapping**
+
+| EIP concept | AWS | Azure | GCP | OSS |
+|---|---|---|---|---|
+| Point-to-Point Channel | SQS | Service Bus Queue | Pub/Sub single subscriber | RabbitMQ queue |
+| Pub-Sub Channel | SNS | Service Bus Topic | Pub/Sub Topic | Kafka topic |
+| Message Bus | EventBridge | Event Grid | Eventarc | Kafka plus Schema Registry |
+| Dead Letter Channel | SQS DLQ | Service Bus DLQ | Pub/Sub dead-letter topic | Kafka DLQ topic |
+| Message Store | S3 plus Athena | Event Hubs Capture | BigQuery | EventStoreDB |
+| Wire Tap | CloudWatch Logs | Azure Monitor | Cloud Logging | Kafka Mirror |
+| Competing Consumers | SQS plus Lambda or ECS | Service Bus plus Functions | Pub/Sub plus Cloud Run | RabbitMQ competing consumers |
+
+**Where schema enforcement lives**
+
+| Location | Benefit | Cost |
+|---|---|---|
+| At producer | Bad data is caught at the source; consumers always receive valid messages | Schema registration and deployment friction |
+| Consumer | Flexible; the consumer decides what is valid | Bad data reaches every consumer before rejection |
+| Central registry | One source of truth and automated compatibility checks | Operational dependency; registry availability blocks producers |
+
+**Integration style comparison**
+
+| Dimension | REST/HTTP | gRPC | Async queue | Event stream |
+|---|---|---|---|---|
+| Coupling | Temporal and runtime | Temporal and proto contract | Temporal only | Fully decoupled |
+| Latency | 10–100 ms | 1–10 ms | 100 ms–1 s | milliseconds to seconds |
+| Throughput | 10K–100K RPS | 100K+ RPS | 100K msg/s per queue | 1M+ msg/s |
+| Ordering | None | None | FIFO within a group | Partition-ordered |
+| Delivery | At-most-once | At-most-once | At-least-once | At-least-once or EOS |
+| Replay | No | No | DLQ only | Full retention window |
+| Backpressure | Client waits or times out | Client waits or times out | Queue absorbs bursts | Consumer lag |
+| Schema | OpenAPI | Protobuf compatibility | Manual or registry | Registry with Avro |
+| Use when | User-facing CRUD | Low-latency internal RPC | Workflows, retries, task queues | Audit, analytics, replay, event sourcing |
+
+**Synchronous request-reply against async correlation**
+
+| Dimension | Sync REST or gRPC | Queue plus reply-to |
+|---|---|---|
+| Latency | Milliseconds | 100 ms to seconds |
+| Temporal coupling | Both services must be up | Sender can be offline when the reply arrives |
+| Client complexity | Simple | Must manage correlation state |
+| Failure handling | A timeout is clear | Must handle no reply, late reply, partial failure |
+| Scalability | Bounded by server capacity | Load-levelled by the queue |
+| Use when | User-facing, under 500 ms | Background jobs, payments, long workflows |
+
+**Interview question to pattern**
+
+| Question | Patterns |
 |---|---|
-| **Command Message** | "Do this" — one consumer, point-to-point, expect an outcome |
-| **Event Message** | "This happened" — N consumers, pub-sub, immutable fact |
-| **Document Message** | "Here's the data" — consumer decides action; use Claim Check if large |
-| **Request-Reply** | Async request with a reply-to address and correlation ID |
-| **Claim Check** | Replace large payload with S3 pointer; size threshold: 256KB for SQS/SNS |
-| **Content-Based Router** | Route message to one of N channels based on message content |
-| **Recipient List** | Fan-out one message to N consumers simultaneously (SNS → N SQS) |
-| **Splitter** | One message containing N items → N individual messages |
-| **Aggregator** | N related messages → one combined message; needs completion condition |
-| **Choreography** | Services react to events; no central coordinator; loose coupling, hard to debug |
-| **Orchestration** | Central process manager drives each step; visible state, easier debugging |
-| **Competing Consumers** | N consumers on one queue; each message goes to exactly one (load balancing) |
-| **Durable Subscriber** | Consumer can go offline; messages wait (Kafka offsets, SQS retention) |
-| **Idempotent Receiver** | Safe to process same message twice; use idempotency key + DynamoDB |
-| **Dead Letter Channel** | Unprocessable messages go here after N retries; must be monitored + alarmed |
-| **Transactional Outbox** | DB write + message publish atomic via outbox table + separate publisher |
-| **Wire Tap** | Non-intrusive copy of messages for monitoring; Kafka Mirror, CloudWatch |
-| **Message History** | Track path through distributed system; W3C TraceContext, X-Ray, Jaeger |
-| **Normalizer** | Route different formats through translators; all consumers see canonical format |
-| **Canonical Data Model** | Shared schema prevents N×M translator explosion; enforce via Schema Registry |
+| Decouple two services sharing a database | Message Channel, Event Message, Transactional Outbox |
+| Process a payment reliably across three services | Saga, Idempotent Receiver, Dead Letter Channel |
+| Notification system for 100M users | Recipient List, Competing Consumers, Dead Letter Channel |
+| Payload above the queue limit | Claim Check |
+| Ensure a message is processed once | Idempotent Receiver plus a deduplication key |
+| Route events by content | Content-Based Router, Message Filter |
+| Design an order pipeline | Pipes and Filters, Process Manager, Splitter, Aggregator |
+| Debug a message-driven system | Wire Tap, Message Store, Message History |
+| Choreography or orchestration | Process Manager against event-driven choreography |
+| Evolve a schema without breaking consumers | Canonical Data Model, Message Translator, Schema Registry |
 
-**Delivery semantics in one line each**:
-- **At-most-once**: fire and forget — fast, lossy
-- **At-least-once**: retry until ACK — safe, deduplication required
-- **Exactly-once**: atomic transaction — correct, highest complexity (Kafka EOS or Outbox + Inbox)
+</details>
 
----
+## The Toolkit
 
-## Repository Cross-Links
+| Decision | Default | Choose differently when | Failure mode |
+|---|---|---|---|
+| Sync or async | Sync for user-facing calls under 500 ms | Work can wait, or load is bursty: queue or stream | Timeout cascades and temporal coupling |
+| Channel topology | Point-to-point for commands | Independent consumers need every event: pub-sub | A command on a topic executes twice |
+| Delivery guarantee | At-least-once plus an idempotent receiver | Loss is unacceptable and the cost is funded: exactly-once | Dedup assumed but never implemented |
+| Ordering | Order-tolerant consumers | Strict per-entity order: partition key or FIFO group | A resequencer bolted on at scale |
+| Payload size | Keep bodies small | Above 256 KB: Claim Check with a checksum | Broker rejection or silent truncation |
+| Workflow style | Orchestration for complex, long-running flows | Simple, stable, high-volume reactions: choreography | Workflow state spread across five topics |
+| Schema change | Additive fields plus a registry | Breaking change: version the topic and dual-write | Consumer outage on deploy |
+| Database to downstream | Outbox plus a polling publisher | Sub-100 ms latency or no app change: CDC | Dual-write loses events after commit |
 
-| Topic | Where to go |
+### Choose the Integration
+
+> **Question:** Order placement must check inventory and take payment across three services, with an audit trail and compensation on failure. Which design?
+
+| Option | Choice |
 |---|---|
-| CQRS deep-dive | [LLD/design-patterns/modern/25-cqrs.md](../../LLD/design-patterns/modern/25-cqrs.md) |
-| Saga pattern (full detail) | [LLD/design-patterns/modern/26-saga.md](../../LLD/design-patterns/modern/26-saga.md) |
-| Transactional Outbox | [LLD/design-patterns/modern/28-outbox-pattern.md](../../LLD/design-patterns/modern/28-outbox-pattern.md) |
-| Domain Events | [LLD/design-patterns/modern/31-domain-events.md](../../LLD/design-patterns/modern/31-domain-events.md) |
-| Stream processing (Kafka, Flink) | [Books/summaries/designing-data-intensive-applications-kleppmann.md — Chapter 11](designing-data-intensive-applications-kleppmann.md) |
-| Event-driven architecture overview | [Books/summaries/software-architect-elevator-hohpe.md — Chapter 7](software-architect-elevator-hohpe.md) |
-| Distributed systems consistency | [Architecture/distributed-systems/](../../Architecture/distributed-systems/) |
-| Kafka technology deep-dive | [technologies/kafka/](../../technologies/kafka/) |
+| **A** | A REST call chain from order to inventory to payment, with retries |
+| **B** | Choreographed events: order publishes, inventory and payment react and compensate by event |
+| **C** | Orchestrated saga: outbox for the order write, idempotent steps keyed by payment ID, DLQ, correlation ID through every event |
+| **D** | CDC from the order database directly into payment |
 
----
+<details>
+<summary>Reveal the answer</summary>
 
-## Further Reading
+**C.** Payments need visible workflow state for audit and explicit compensation; the outbox closes the dual-write gap; idempotent steps make retries safe; the DLQ contains poison messages; the correlation ID makes the trace reconstructable. A fails on partial failure and has no compensation. B is defensible for simple flows but leaves state scattered across topics, which is the auditability problem. D couples payment to the order schema and skips the business step boundaries.
 
-| Book / Resource | Why it's relevant |
+</details>
+
+## Apply It
+
+**Answer skeleton:** style → topology → message contract → delivery guarantee → failure path → observability.
+
+### Scenario 1 — Notifications for 100 Million Users
+
+> **Predict:** A breaking-news event must reach push, email, and in-app feeds. Which patterns, and where does the burst go?
+
+<details>
+<summary>Reveal the model answer</summary>
+
+An activity event goes to EventBridge, which fans out by Recipient List to a push queue, an email queue, and a badge queue. Each queue drives Competing Consumers, with Lambda scaling on depth. Push messages carry a TTL, because a stale notification is worse than none. Three failed deliveries go to a DLQ with an alarm. Large payloads use Claim Check.
+
+The trade-off to state: SQS plus Lambda over direct Kafka consumers because notification traffic is bursty and Lambda scales without pre-provisioned partitions. Meta delivers about 10 billion notifications a day through this shape, with custom queue infrastructure rather than SQS.
+
+**What earns the point:** the TTL and the DLQ alarm, not just "fan out".
+
+</details>
+
+### Scenario 2 — Payment Across Three Services
+
+> **Predict:** A payment must debit an account, reserve inventory, and send a receipt. Where is the atomic boundary, and what happens when step three fails?
+
+<details>
+<summary>Reveal the model answer</summary>
+
+The only atomic boundary is one database transaction: write the payment and an outbox row together. The outbox publisher emits `PaymentInitiated`. A Step Functions orchestrator runs fraud check, inventory reservation, debit, and receipt, each an idempotent receiver keyed by `payment_id` plus step name. A failure triggers compensations in reverse order. A correlation identifier propagates through every event and trace. Failures after retries go to a DLQ with context.
+
+Why orchestration here: regulators need the workflow state, compensation is explicit, and Step Functions keeps an execution history as the audit trail. Stripe orchestrates the payment lifecycle and choreographs downstream reactions such as invoicing and webhooks.
+
+**What earns the point:** naming the outbox as the atomic boundary and the compensation order.
+
+</details>
+
+### Scenario 3 — Database to Search Index
+
+> **Predict:** The product catalog lives in a relational database and must stay searchable. Outbox, CDC, or dual-write?
+
+<details>
+<summary>Reveal the model answer</summary>
+
+CDC from the database log into Kafka, then a consumer that enriches with the category taxonomy, normalises against a `Product-v2` schema, and updates Elasticsearch. The write model stays relational; the read model is the index: CQRS. Dual-write is excluded because the database and index can diverge.
+
+The consistency position: the index is eventually consistent. That is acceptable for search relevance, not for stock availability, which must read the transactional store. If the application can be changed cheaply and sub-100 ms latency is not required, an outbox with a polling publisher is simpler than a Debezium cluster.
+
+**What earns the point:** stating which read path tolerates staleness and which does not.
+
+</details>
+
+<details>
+<summary>Two more worked scenarios — order pipeline and analytics</summary>
+
+**Order management.** A bulk CSV lands in S3 and triggers Lambda: Document Message plus Claim Check, because a 10 MB file exceeds the 256 KB SQS limit. The Lambda splits rows into one `OrderLine` event each. ECS workers consume them as competing consumers. A DynamoDB aggregator waits for every line before emitting `OrderComplete`. A Step Functions process manager moves the order through pending, validated, allocated, shipped, delivered.
+
+**Real-time analytics.** Raw clickstream arrives on `raw-events`. A filter removes invalid and bot traffic; a content filter strips PII; a wire tap mirrors everything to S3 for cold audit; a splitter emits page-view, session-update, and conversion events; Kafka Streams windowed aggregation computes 1-minute, 5-minute, and 1-hour buckets; results go to a `metrics` topic for the dashboard. LinkedIn runs 5+ trillion events a day through this shape, with each filter an independently deployable service.
+
+</details>
+
+## The 45-Minute Defense
+
+### Checkpoint 1 — Delivery
+
+<details>
+<summary>Why does at-least-once delivery force an idempotent receiver?</summary>
+
+At-least-once means the broker retries until it receives an acknowledgement, and an acknowledgement can be lost after the work succeeded. The duplicate is therefore not an edge case; it is the normal outcome of a network failure at the wrong moment. The consumer must make the second delivery a no-op, using an idempotency key, a conditional write, or an upsert. Exactly-once at the broker does not remove the need at the boundary where a side effect leaves the system.
+
+</details>
+
+### Checkpoint 2 — Orchestration
+
+<details>
+<summary>When does an orchestrator become the wrong choice?</summary>
+
+When the flow is simple, stable, and extremely high volume. Every step then pays the orchestrator's latency and availability, and the orchestrator becomes both a bottleneck and a single point of failure. For notification triggers or cache invalidation, choreography keeps the coupling at the event schema and scales with the consumers. Reverse the choice when the flow grows compensation branches, needs an audit view, or runs for minutes to days.
+
+</details>
+
+### Checkpoint 3 — Topology
+
+<details>
+<summary>What breaks when a command is published to a pub-sub topic?</summary>
+
+Every subscriber receives it and may act independently, so the command executes more than once with different side effects. The sender also loses the one-consumer contract that made retries and outcomes meaningful. Commands belong on point-to-point channels; events belong on pub-sub.
+
+</details>
+
+### Interview Simulator
+
+#### Question 1 — Two services share a database. How do you decouple them?
+
+<details>
+<summary>Model answer</summary>
+
+Stop reading each other's tables; publish an event when the owning service commits. The commit and the event must be atomic, so write to an outbox table in the same transaction and publish from it with a polling publisher or CDC. Consumers get an idempotent receiver keyed by event ID. The schema becomes a published contract with a registry and additive-only evolution, and failed consumers land in a monitored DLQ.
+
+</details>
+
+**What earns the point:** the outbox, because it names the dual-write failure the interviewer is testing.
+
+#### Question 2 — Design a payment flow across three services.
+
+<details>
+<summary>Model answer</summary>
+
+Orchestrated saga. One transaction writes the payment row and the outbox row; the publisher emits the initiation event. The orchestrator calls fraud, inventory, and ledger, each idempotent on `payment_id` plus step name. Failures trigger compensations in reverse order. A correlation ID propagates through events and traces. Messages that exhaust retries go to a DLQ with topic, exception, and timestamp, and an alarm fires. The audit trail is the orchestrator's execution history.
+
+</details>
+
+**What earns the point:** compensation in reverse order and the audit trail.
+
+#### Question 3 — Choreography or orchestration?
+
+<details>
+<summary>Model answer</summary>
+
+Orchestration when the workflow is complex, long-running, regulated, or needs one visible state; choreography when reactions are simple, stable, and high volume and teams should stay autonomous. The cost of choreography is debuggability and compensation spread across services. The cost of orchestration is coupling to the coordinator and a potential bottleneck. Many systems use both: orchestrate the money path, choreograph the downstream notifications.
+
+</details>
+
+**What earns the point:** the split answer, not a religion.
+
+### Spot the Mistake
+
+> **Scenario:** A candidate decouples checkout with a Kafka topic, publishes `ChargeCard` to it, dedups on the order ID only in the payment service, has no DLQ alarm, and publishes to Kafka after the database commit.
+
+<details>
+<summary>Reveal the errors</summary>
+
+1. `ChargeCard` is a command on a pub-sub topic; several consumers can charge the card. Use a point-to-point channel.
+2. Dedup on order ID alone is too coarse: retries of different steps collide. Key on order ID plus step.
+3. A DLQ without an alarm and a re-drive process is silent data loss.
+4. Publishing after the commit is a dual-write: a crash between them loses the event. Use the outbox.
+
+</details>
+
+### Interviewer Interrupt
+
+> **Interviewer:** "Kafka gives exactly-once. Why do you still need idempotency?"
+
+<details>
+<summary>Model answer</summary>
+
+Because exactly-once holds inside the Kafka transaction boundary, not at the side effect. The moment the consumer writes to a database, calls a payment API, or sends an email, the duplicate can reappear through a retry after a successful external call. I keep the idempotency key at the effect boundary: Kafka transactions protect the read-process-write loop inside Kafka, and the receiver protects everything outside it.
+
+</details>
+
+## Failure Modes
+
+| Misapplication | What happens | Fix |
+|---|---|---|
+| Command published to a topic | Several consumers execute it; duplicate side effects | Point-to-point channel or a shared consumer group |
+| Dual write to database and broker | Event lost or phantom event after a partial failure | Transactional Outbox |
+| Idempotency assumed from the broker | Duplicate charge, email, or shipment | Idempotent receiver at the effect boundary |
+| DLQ with no alarm or owner | Messages accumulate and disappear from view | Alarm on depth, carry context, define re-drive |
+| CDC on a keyless table | Rows cannot be identified or ordered | Add a primary key or use the outbox |
+| Choreography for a complex flow | State scattered across topics; compensation ad hoc | Orchestrate the complex path |
+| Unbounded payload in the broker | Publish fails at the limit, or the broker pages | Claim Check with a checksum |
+
+## Flashcards
+
+<details>
+<summary>1. What are the four load-bearing primitives?</summary>
+
+Message, message channel, pipes and filters, and message bus. Every other pattern composes them.
+
+</details>
+
+<details>
+<summary>2. Point-to-point or publish-subscribe?</summary>
+
+Point-to-point for commands: one consumer must execute. Publish-subscribe for events: zero or more consumers react independently. SQS is point-to-point; SNS is pub-sub; Kafka is pub-sub with point-to-point behaviour inside a consumer group.
+
+</details>
+
+<details>
+<summary>3. Why is idempotency the foundation of reliability?</summary>
+
+At-least-once delivery is the default, so duplicates are normal rather than exceptional. The consumer must be safe to call twice, usually through an idempotency key and a conditional write.
+
+</details>
+
+<details>
+<summary>4. What does the Transactional Outbox fix?</summary>
+
+The dual-write problem: a database commit and a broker publish cannot both be atomic. Write the business row and an outbox row in one transaction, then publish from the outbox and mark it sent after the acknowledgement.
+
+</details>
+
+<details>
+<summary>5. When do you use Claim Check?</summary>
+
+When the payload exceeds the channel limit: 256 KB for SQS and SNS, 1 MB by default for Kafka. Store the payload in S3 and publish a pointer with a bucket, key, and SHA-256 checksum.
+
+</details>
+
+<details>
+<summary>6. What are the three delivery guarantees?</summary>
+
+At-most-once may lose and never duplicates; at-least-once may duplicate and never loses; exactly-once promises neither, at the highest complexity. Exactly-once is a broker boundary, not a side-effect guarantee.
+
+</details>
+
+<details>
+<summary>7. Choreography or orchestration?</summary>
+
+Orchestration for complex, long-running, audited workflows with explicit compensation. Choreography for simple, stable, high-volume reactions and high team autonomy. Many systems use both on different paths.
+
+</details>
+
+<details>
+<summary>8. What does a Content-Based Router do that a Message Filter does not?</summary>
+
+A router sends a message to one of several channels; a filter passes or discards on a single channel. Routing on a volatile field couples the router to the domain model.
+
+</details>
+
+<details>
+<summary>9. What completion conditions does an Aggregator need?</summary>
+
+Time-based (a tumbling window), count-based (exactly N messages), or condition-based (a done message or predicate). Without one, it waits forever.
+
+</details>
+
+<details>
+<summary>10. What does CDC require, and when does it fail?</summary>
+
+It reads the database log: MySQL binlog, Postgres WAL, or MongoDB oplog. It fails on tables without a primary key, on DDL changes that break the connector, and when binlog shipping lags under write bursts.
+
+</details>
+
+## One-Screen Cheat Card
+
+```text
+┌─────────────────────────────────────────────────────────────────────┐
+│ ENTERPRISE INTEGRATION PATTERNS — THE ONE-SCREEN MODEL              │
+├─────────────────────────────────────────────────────────────────────┤
+│ 65 PATTERNS · 4 PRIMITIVES · 2 TOPOLOGIES · 3 GUARANTEES            │
+│ PRIMITIVES  Message · Channel · Pipes and filters · Bus             │
+│ ORDER       Style → Topology → Contract → Reliability → Visibility  │
+├─────────────────────────────────────────────────────────────────────┤
+│ STYLE                                                               │
+│ Sync REST/gRPC   user waiting, under 500 ms                         │
+│ Queue            work can wait, retries, load levelling             │
+│ Log (Kafka)      replay, audit, many consumers                      │
+│ Pub/sub          fire-and-forget fan-out                            │
+├─────────────────────────────────────────────────────────────────────┤
+│ MESSAGE CONTRACT                                                    │
+│ Command   "do this"    exactly one consumer, point-to-point         │
+│ Event     "happened"   zero or more, immutable, pub-sub             │
+│ Document  "here it is" self-contained; Claim Check above 256 KB     │
+├─────────────────────────────────────────────────────────────────────┤
+│ RELIABILITY                                                         │
+│ At-least-once is the default → idempotent receiver                  │
+│ Key + conditional write · Redis SETNX · upsert · outbox key         │
+│ Outbox = one transaction for row + event; publish after commit      │
+│ DLQ = alarm + context + re-drive, not a dumping ground              │
+├─────────────────────────────────────────────────────────────────────┤
+│ WORKFLOW                                                            │
+│ Orchestrate  complex, long, audited; visible state, compensation    │
+│ Choreograph  simple, stable, high volume; loose, hard to debug      │
+├─────────────────────────────────────────────────────────────────────┤
+│ CANONICAL MODEL  N×M translators → N+M; registry enforces           │
+│ CDC              binlog → Kafka; under 100 ms; needs primary keys   │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## Read or Skip?
+
+| Read if | Skip if |
 |---|---|
-| *Designing Data-Intensive Applications* — Kleppmann | Chapter 11 (stream processing) is the DDIA complement to EIP's messaging patterns |
-| *Building Event-Driven Microservices* — Bellemare | Practical implementation of EIP patterns on Kafka for microservices |
-| *Fundamentals of Software Architecture* — Ford & Richards | Applies EIP patterns in modern architectural styles (microservices, event-driven) |
-| *Team Topologies* — Skelton & Pais | Conway's Law applied to messaging topology decisions — team structure shapes event topology |
-| AWS EventBridge documentation | Best practical reference for Content-Based Router and Recipient List at cloud scale |
-| Confluent Schema Registry docs | Definitive reference for Normalizer and Canonical Data Model implementation |
-| Temporal.io documentation | Best reference for Saga orchestration with durable execution semantics |
+| You are choosing between REST, queues, streams, and pub-sub for a design | You need product configuration steps; use the cloud provider documentation |
+| You need the vocabulary for sagas, idempotency, and dead letters under interview follow-ups | You want a modern implementation guide; read *Building Event-Driven Microservices* instead |
+| You are untangling a monolith that shares one database across services | You need streaming internals such as watermarks and windowing; read DDIA Chapter 11 |
+
+## Related
+
+| Document | Connection |
+|---|---|
+| [Designing Data-Intensive Applications](designing-data-intensive-applications-kleppmann.md) | Replication, logs, stream time, and the consistency theory behind messaging |
+| [The Software Architect Elevator](software-architect-elevator-hohpe.md) | The same author on architecture decisions and organisational constraints |
+| [Observability Engineering](observability-engineering-majors-fong-jones-miranda.md) | Traces and correlation IDs for multi-hop message flows |
+| [Saga pattern](../../LLD/design-patterns/modern/26-saga.md) | The full implementation detail behind the process manager |
+| [Transactional Outbox](../../LLD/design-patterns/modern/28-outbox-pattern.md) | The outbox schema, publisher, and CDC variants |
+| [CQRS](../../LLD/design-patterns/modern/25-cqrs.md) | Read-model projection and eventual consistency |
+| [Notification platform](../../HLD/designs/notification-platform.md) | The 100M-user fan-out designed end to end |
+| [Kafka deep dive](../../technologies/kafka/README.md) | Partitions, consumer groups, retention, and exactly-once semantics |
+
+## Confidence Check
+
+- [ ] 1 — I recognize the pattern names
+- [ ] 2 — I can explain the four primitives and the two topologies
+- [ ] 3 — I can draw the decision order from requirement to reliability
+- [ ] 4 — I can choose a style, a topology, and a delivery guarantee for a scenario
+- [ ] 5 — I can defend the choice against a duplicate, a failure, and a schema change
