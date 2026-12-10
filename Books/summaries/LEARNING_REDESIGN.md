@@ -2,7 +2,7 @@
 
 > **One-line tension.** The folder holds 24 books and 13.2 hours of reading, but no page tells you what to remember in 60 seconds or tests whether you can use it in 45 minutes.
 
-**Status:** Audit complete. Phase 0 started: the checker is implemented. No summaries converted yet.<br>
+**Status:** Audit complete. Phase 0 complete. Phase 1 in progress: DDIA converted and passing the checker at 100%; three pilots remain.<br>
 **Scope:** `Books/summaries/` — 24 summaries, 19,066 lines, 158,051 words.<br>
 **Companion:** [AGENTS.md](../../AGENTS.md) · [LEARNING_SYSTEM.md](../../LEARNING_SYSTEM.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [IMPROVEMENT_PLAN.md](../../IMPROVEMENT_PLAN.md)
 
@@ -80,6 +80,8 @@
 | 13 | No freshness dates | Agentic examples pin model IDs; AWS examples pin service behavior; no "verified on" date | AI and cloud content ages silently. |
 | 14 | The section README is a catalog | 24 rows, one reading order, no paths by role or time; the gap list is separate from priorities | The folder is discoverable but not navigable. |
 
+**Pilot finding (DDIA).** The DDIA file contained roughly 900 lines of *Observability Engineering* material after Chapter 12, plus a duplicate "Section G" letter. The pilot removed the out-of-scope appendix, linked the canonical Observability summary, and kept an 8-row operational bridge. The page dropped from 99 to 53 minutes without losing DDIA content.
+
 ### Root cause
 
 The summaries were written as book coverage. The repository's HLD pages received the three-speed learning layer; the books folder did not. Adding more summaries will make the problem worse until the page architecture changes.
@@ -88,7 +90,7 @@ The summaries were written as book coverage. The repository's HLD pages received
 
 ## 4. What the Reader Experiences Today
 
-**DDIA.** The reader sees metadata, an epigraph, a generic interview section, and three ideas. Then 99 minutes of sections: 34 H2s, 69 H3s, 295 table lines, 49 code blocks. There is no map of the three pillars, no trace of one write through the stack, and no question to answer. The reader can find B-tree versus LSM-tree by searching, but cannot draw the book's model from memory.
+**DDIA (before the pilot).** The reader saw metadata, an epigraph, a generic interview section, and three ideas. Then 99 minutes of sections: 34 H2s, 69 H3s, 295 table lines, 49 code blocks. There is no map of the three pillars, no trace of one write through the stack, and no question to answer. The reader can find B-tree versus LSM-tree by searching, but cannot draw the book's model from memory.
 
 **Cialdini.** Fourteen H2s and only two H3s. Seven principles arrive in sequence, each with the same shape: core insight, mechanics, applications, defense. The reader can recite reciprocity and scarcity, but has no drill that asks, "A vendor offers free migration help before renewal — which lever is in play, and what do you do?" Recognition is mistaken for skill.
 
@@ -446,6 +448,8 @@ Tiers reflect investment, not importance. A Tier C book can still be essential r
 | [Staff Engineer (Larson)](staff-engineer-larson.md) | C | 15 | 8 | 33 | 1 | Yes | Archetypes listed; no self-assessment |
 | [The McKinsey Way](the-mckinsey-way-rasiel.md) | C | 16 | 9 | 12 | 4 | No | MECE and issue trees not practiced |
 
+**Pilot status:** DDIA is converted to the 15-block format. The checker reports 100%, 39 `<details>` blocks, 4 checkpoints, 15 flashcards, and one Mermaid diagram. Reading time dropped from 99 to 53 minutes after removing the duplicated observability appendix.
+
 **Effort:** 9 Tier A pages at 1–2 days each, 10 Tier B pages at 3–6 hours each, and 5 Tier C pages at 1–2 hours each. Total: roughly 14–27 writer-days, or 3–5 weeks for one focused writer including review.
 
 ---
@@ -455,7 +459,7 @@ Tiers reflect investment, not importance. A Tier C book can still be essential r
 | Phase | Duration | Work | Exit criteria |
 |---|---|---|---|
 | **0 — Foundation** | 0.5 day | Approve template and tiers; add `scripts/books-health.mjs`; link this plan from the section README | Checker reports a baseline; plan is discoverable |
-| **1 — Pilot** | 1 week | Convert DDIA, Influence, The Staff Engineer's Path, and A Philosophy of Software Design | Four pages pass the pilot checklist; two readers complete the 60-second recall test |
+| **1 — Pilot** | 1 week | ✅ DDIA converted; convert Influence, The Staff Engineer's Path, and A Philosophy of Software Design | Four pages pass the pilot checklist; two readers complete the 60-second recall test |
 | **2 — Tier A** | 2 weeks | Convert the remaining five Tier A pages | 9 of 9 Tier A pages pass the structural check |
 | **3 — Tier B** | 2–3 weeks | Convert the ten Tier B pages | 19 of 19 A+B pages pass |
 | **4 — Tier C and hub** | 1 week | Convert the five Tier C pages; rebuild the section README as a learning hub | 24 of 24 pages have a book card and a 60-second version; README has three paths |
@@ -498,7 +502,7 @@ A zero-dependency Node script, in the style of [repo-health.mjs](../../scripts/r
 
 Modes: default table, `--json` for a machine-readable report, `--strict` to fail when a page misses its tier contract or a Tier A/B page has no diagram. Wire `--strict` into CI only after Phase 2.
 
-**Baseline (current):** 0 of 24 pages have a 60-second version, 0 have Mermaid, and 0 have 10 or more flashcards. Tier A: 0/9 complete. This is expected before conversion; the checker is a progress measure, not a gate yet.
+**Current score:** 1 of 24 pages has a 60-second version, Mermaid, and 10 or more flashcards. Tier A: 1/9 complete (DDIA). The remaining pages are still at baseline; the checker is a progress measure, not a gate yet.
 
 ### 10.2 CI
 
@@ -545,13 +549,13 @@ Site v1 features, in order: full-text search, per-page progress in `localStorage
 
 ## 12. Metrics
 
-| Metric | Baseline | Target | How to measure |
+| Metric | Current | Target | How to measure |
 |---|---:|---:|---|
-| Summaries with a 60-second version | 0 / 24 | 24 / 24 | `books-health.mjs` |
-| Summaries with at least one diagram | 0 / 24 | 24 / 24 | Checker + manual review |
-| Tier A pages with the full interaction set | 0 / 9 | 9 / 9 | Pilot checklist |
-| Tier A+B pages with ≥ 10 flashcards | 0 / 19 | 19 / 19 | Checker |
-| Tier A pages with ≥ 6 `<details>` blocks | 0 / 9 | 9 / 9 | Checker |
+| Summaries with a 60-second version | 1 / 24 | 24 / 24 | `books-health.mjs` |
+| Summaries with at least one diagram | 1 / 24 | 24 / 24 | Checker + manual review |
+| Tier A pages with the full interaction set | 1 / 9 | 9 / 9 | Pilot checklist |
+| Tier A+B pages with ≥ 10 flashcards | 1 / 19 | 19 / 19 | Checker |
+| Tier A pages with ≥ 6 `<details>` blocks | 1 / 9 | 9 / 9 | Checker |
 | 60-second recall | Untested | 100% of pilot readers | Peer test with a stopwatch |
 | 7-day flashcard retention | Untested | ≥ 80% | Spaced-repetition review |
 | Time to find the book's thesis | > 1 minute | < 60 seconds | Timed search test |
@@ -593,12 +597,13 @@ The leading metrics are structural and cheap to check. The lagging metrics requi
 
 ## 15. Immediate Next Actions
 
-1. Approve the tier list and the 15-block template.
+1. ✅ Approve the tier list and the 15-block template; the DDIA pilot applied them.
 2. ✅ Add [scripts/books-health.mjs](../../scripts/books-health.mjs) and capture the baseline scorecard.
-3. Convert DDIA as the hardest pilot; use it to pressure-test the template.
+3. ✅ Convert DDIA as the hardest pilot; the checker reports 100%.
 4. Convert Influence, The Staff Engineer's Path, and A Philosophy of Software Design.
 5. Run two reader tests: 60-second recall and a 10-minute teach-back.
 6. Rebuild the section README as a learning hub with paths by goal, role, and time.
+7. Audit the removed DDIA observability appendix; migrate any unique tooling or runbook details into the canonical [Observability Engineering](observability-engineering-majors-fong-jones-miranda.md) summary.
 
 ---
 
